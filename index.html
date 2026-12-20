@@ -5,24 +5,22 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Pustakam</title>
   <meta name="description" content="Read the books in your Google Drive on any phone or PC, online or offline.">
-  <meta name="theme-color" content="#8a5a2e">
+  <meta name="theme-color" content="#c9d2f3" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1c2142" media="(prefers-color-scheme: dark)">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Pustakam">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="preload" href="vendor/fonts/hind-guntur-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="vendor/fonts/plus-jakarta-sans-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="app.css">
 </head>
 <body>
   <header class="appbar">
-    <div class="brand">
-      <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="2" width="26" height="28" rx="3" fill="#b98250"/><rect x="3" y="2" width="4" height="28" rx="2" fill="#000" opacity=".18"/><rect x="9.5" y="9" width="16" height="10" rx="2" fill="#fff" stroke="#2350c8" stroke-width="1.6"/><path d="M12.5 12.6h10M12.5 15.6h6.5" stroke="#2350c8" stroke-width="1.4" stroke-linecap="round"/></svg>
-      <b>Pustakam</b>
-    </div>
+    <div class="brand"><img class="logo" src="icons/icon-192.png" alt="" width="34" height="34"><b>Pustakam</b></div>
     <div class="status" id="status" aria-live="polite"></div>
-    <button class="ib on-bar" id="btn-local" aria-label="Open a file from this device" title="Open a file from this device">
+    <button class="gcircle" id="btn-local" aria-label="Open a file from this device" title="Open a file from this device">
       <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M12 12v6"/><path d="m15 15-3-3-3 3"/></svg>
     </button>
   </header>

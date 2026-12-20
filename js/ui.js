@@ -36,21 +36,69 @@ function hash(s) {
   return h >>> 0
 }
 
-// Every book wears a brown-paper cover with a school label on it.
-// Kraft shade and label tilt vary a little per book; the label's border
-// colour tells you the format.
+const TONES = ['sage', 'paper', 'lavender', 'butter', 'orchid', 'blush', 'sky', 'peach']
+export const toneOf = id => TONES[hash(id || '') % TONES.length]
+
+// A book cover is a soft pastel card (Artefact's desk tones) with the title set
+// large, the format in a small pill, a reading-progress bar and an offline tick.
 export function cover(b, { progress = 0, offline = false, big = false } = {}) {
-  const h = hash(b.id || b.name || '')
-  const hue = 27 + (h % 9) - 4
-  const lit = 44 + ((h >> 4) % 9) - 4
-  const tilt = (((h >> 8) % 7) - 3) * 0.45
   const f = FORMATS[b.ext]
   const pct = Math.round(Math.max(0, Math.min(1, progress)) * 100)
-  return `<div class="cover${big ? ' big' : ''}" data-fmt="${esc(b.ext)}" style="--kh:${hue};--kl:${lit}%;--tilt:${tilt}deg">
-    <div class="label"><span class="lt">${esc(b.title || b.name)}</span><span class="lf">${esc(f?.label || (b.ext || 'file').toUpperCase())}</span></div>
+  return `<div class="cover${big ? ' big' : ''}" data-fmt="${esc(b.ext)}" data-tone="${toneOf(b.id || b.name)}">
+    <span class="ct">${esc(b.title || b.name)}</span>
+    <span class="cf">${esc(f?.label || (b.ext || 'file').toUpperCase())}</span>
     ${pct ? `<i class="pbar"><b style="width:${pct}%"></b></i>` : ''}
     ${offline ? `<span class="badge" title="Available offline">${icon('check')}</span>` : ''}
   </div>`
+}
+
+// ---------- pop-out menu: grows out of the thing you tapped ----------
+export function popMenu(anchor, { title = '', sub = '', items = [] }) {
+  const r = anchor.getBoundingClientRect()
+  const wrap = document.createElement('div')
+  wrap.className = 'popwrap'
+  wrap.innerHTML = `<div class="popscrim"></div><div class="popmenu" role="menu">
+    ${title ? `<div class="pm-head"><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>` : ''}
+    ${items.filter(Boolean).map((it, i) => it.href
+      ? `<a class="pm-item${it.danger ? ' danger' : ''}" role="menuitem" href="${esc(it.href)}" target="_blank" rel="noopener" data-i="${i}"><span>${esc(it.label)}</span>${icon(it.icon || 'chevron_right')}</a>`
+      : `<button class="pm-item${it.danger ? ' danger' : ''}${it.primary ? ' primary' : ''}" role="menuitem" data-i="${i}"><span>${esc(it.label)}</span>${it.checked !== undefined ? (it.checked ? icon('check', 'on') : '<i class="pm-off"></i>') : icon(it.icon || 'chevron_right')}</button>`).join('')}
+  </div>`
+  document.body.append(wrap)
+  const m = wrap.querySelector('.popmenu')
+  const list = items.filter(Boolean)
+  const vw = innerWidth, vh = innerHeight
+  const w = Math.min(300, vw - 24)
+  m.style.width = w + 'px'
+  const mh = m.offsetHeight
+  let left = Math.min(Math.max(12, r.right - w), vw - w - 12)
+  let top = r.bottom + 8
+  if (top + mh > vh - 16) top = Math.max(12 + (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sat')) || 0), r.top - mh - 8)
+  if (top + mh > vh - 16) top = Math.max(12, (vh - mh) / 2)
+  m.style.left = left + 'px'
+  m.style.top = top + 'px'
+  m.style.transformOrigin = `${r.left + r.width / 2 - left}px ${r.top + r.height / 2 - top}px`
+  requestAnimationFrame(() => wrap.classList.add('open'))
+  let closed = false
+  const close = () => {
+    if (closed) return
+    closed = true
+    wrap.classList.remove('open')
+    wrap.classList.add('closing')
+    setTimeout(() => wrap.remove(), 200)
+  }
+  pushLayer(close)
+  wrap.addEventListener('click', e => {
+    const it = e.target.closest('[data-i]')
+    if (e.target.classList.contains('popscrim')) { closeTop(); return }
+    if (!it) return
+    const item = list[+it.dataset.i]
+    if (item.href) { closeTop(); return }
+    e.preventDefault()
+    // run the action inside the tap, so a Google sign-in pop-up isn't blocked
+    try { item.onClick?.() } finally { closeTop() }
+  })
+  m.querySelector('.pm-item')?.focus({ preventScroll: true })
+  return { close: () => closeTop() }
 }
 
 // ---------- toast ----------

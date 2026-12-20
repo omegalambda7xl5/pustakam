@@ -6,7 +6,7 @@ import * as drive from './drive.js'
 import * as lib from './library.js'
 import * as sync from './sync.js'
 import { openBook, openLocal, initReaderUI } from './reader.js'
-import { $, $$, esc, icon, cover, toast, sheet, bytes, ago, num, pushLayer, closeLayers } from './ui.js'
+import { $, $$, esc, icon, cover, toast, sheet, popMenu, toneOf, bytes, ago, num, pushLayer, closeLayers } from './ui.js'
 
 const S = {
   tab: 'home',
@@ -105,13 +105,13 @@ function bindChrome() {
       const id = fo.dataset.pin || fo.dataset.folder
       if (id === 'root' || id === 'shared') return
       e.preventDefault()
-      folderSheet({ id, name: fo.dataset.name })
+      folderSheet({ id, name: fo.dataset.name }, fo)
       return
     }
     const el = e.target.closest('[data-book]')
     if (!el) return
     e.preventDefault()
-    bookSheet(known.get(el.dataset.book))
+    bookSheet(known.get(el.dataset.book), el.querySelector('.cover') || el)
   })
   v.addEventListener('keydown', e => {
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-book]')) {
@@ -156,7 +156,7 @@ function onViewClick(e) {
   const pin = t.closest('[data-pin]')
   if (pin) { openPin({ id: pin.dataset.pin, name: pin.dataset.name }, S.tab); return }
   const more = t.closest('[data-more]')
-  if (more) { e.stopPropagation(); bookSheet(known.get(more.dataset.more)); return }
+  if (more) { e.stopPropagation(); bookSheet(known.get(more.dataset.more), more); return }
   const bk = t.closest('[data-book]')
   if (bk) { openFromUI(known.get(bk.dataset.book), bk); return }
   const act = t.closest('[data-act]')
@@ -428,13 +428,14 @@ function pinsHTML(where) {
     return where === 'home' && S.libs.length
       ? `<p class="pin-hint">${icon('pin')} Pin the folders you open most. In the Drive tab, open a folder and tap <b>Pin</b>.</p>` : ''
   }
-  return `<section class="pins"><h2 class="sec">Pinned folders</h2>
-    <div class="pinrow">${S.pins.map(p => {
+  return `<section class="pins"><h2 class="sec">Pinned</h2>
+    <div class="desk${S.pins.length === 1 ? ' one' : ''}">${S.pins.map((p, i) => {
       const n = pinCount(p.id)
       const active = S.folderFilter?.id === p.id
-      return `<button class="fcard${active ? ' on' : ''}" data-pin="${esc(p.id)}" data-name="${esc(p.name)}" style="--fh:${folderHue(p.id)}" aria-pressed="${active}">
-        <span class="fpaper"></span>
-        <span class="fbody"><b>${esc(p.name)}</b><small>${n ? num(n) + (n === 1 ? ' book' : ' books') : 'Folder'}</small></span>
+      const tall = S.pins.length > 2 && i % 3 === 0
+      return `<button class="dcard${active ? ' on' : ''}${tall ? ' tall' : ''}" data-pin="${esc(p.id)}" data-name="${esc(p.name)}" data-tone="${toneOf(p.id)}" aria-pressed="${active}">
+        <span class="dc-art">${icon('folder_open')}</span>
+        <b>${esc(p.name)}</b><small>${n ? num(n) + (n === 1 ? ' book' : ' books') : 'Folder'}</small>
       </button>`
     }).join('')}</div></section>`
 }
@@ -462,30 +463,29 @@ function openPin(p, where) {
   setTimeout(() => openFolder({ id: p.id, name: p.name }), S.browse.length > 1 ? 120 : 0)
 }
 
-function folderSheet(f) {
+function folderSheet(f, anchor) {
   const pinned = isPinned(f.id)
   const inLib = S.libs.some(l => l.id === f.id)
-  const s = sheet(`
-    <div class="fs-head"><span class="fcard mini" style="--fh:${folderHue(f.id)}"><span class="fpaper"></span><span class="fbody"></span></span>
-      <div><h2>${esc(f.name)}</h2><p class="quiet">${pinCount(f.id) ? num(pinCount(f.id)) + ' books in your library' : 'Google Drive folder'}</p></div></div>
-    <div class="bs-actions">
-      <button class="btn big" id="fs-open">${icon('folder_open')} Open</button>
-      <button class="btn ghost" id="fs-pin">${icon(pinned ? 'pin_off' : 'pin')} ${pinned ? 'Unpin' : 'Pin to the top'}</button>
-      ${inLib || ['root', 'shared'].includes(f.id) ? '' : `<button class="btn ghost" id="fs-lib">${icon('folder_plus')} Add to library</button>`}
-    </div>`)
-  $('#fs-open', s.panel).onclick = () => { s.close(); setTimeout(() => openPin(f, S.tab), 80) }
-  $('#fs-pin', s.panel).onclick = async () => { await togglePin(f); s.close(); render() }
-  const add = $('#fs-lib', s.panel)
-  if (add) add.onclick = () => {
-    const auth = drive.ensureAuth()
-    auth.catch(() => {})
-    s.close()
-    lib.addLibrary({ id: f.id, name: f.name }).then(libs => {
-      S.libs = libs
-      sync.soon(5000)
-      startScan([libs.find(l => l.id === f.id)], auth)
-    })
-  }
+  const n = pinCount(f.id)
+  popMenu(anchor || document.body, {
+    title: f.name, sub: n ? `${num(n)} books in your library` : 'Google Drive folder',
+    items: [
+      { label: 'Open', icon: 'folder_open', primary: true, onClick: () => setTimeout(() => openPin(f, S.tab), 250) },
+      { label: pinned ? 'Unpin' : 'Pin to the top', icon: pinned ? 'pin_off' : 'pin', onClick: () => togglePin(f).then(() => render()) },
+      !inLib && !['root', 'shared'].includes(f.id) && {
+        label: 'Add to library', icon: 'folder_plus',
+        onClick: () => {
+          const auth = drive.ensureAuth()
+          auth.catch(() => {})
+          lib.addLibrary({ id: f.id, name: f.name }).then(libs => {
+            S.libs = libs
+            sync.soon(5000)
+            startScan([libs.find(l => l.id === f.id)], auth)
+          })
+        },
+      },
+    ],
+  })
 }
 
 // ---------- home / library ----------
@@ -504,8 +504,9 @@ async function renderHome() {
   const off = lib.offline.size
   v.innerHTML = `
     <section class="hero">
-      <h1>${esc(greeting())}</h1>
-      <p>${n ? `${num(n)} books in your library${off ? `, ${num(off)} saved on this device` : ''}.` : 'Your library is empty so far.'}</p>
+      <p class="hi">${esc(greeting())}</p>
+      <h1>Your library</h1>
+      <p class="sum">${n ? `${num(n)} books${off ? `, ${num(off)} on this device` : ''}` : 'Empty so far'}</p>
       <label class="search">${icon('search')}<input id="q" type="search" enterkeyhint="search" placeholder="${n ? 'Search titles' : 'Search your books'}" value="${esc(S.q)}" autocomplete="off" spellcheck="false"><button class="ib clear" id="q-clear" aria-label="Clear search" ${S.q ? '' : 'hidden'}>${icon('x')}</button></label>
     </section>
     <div id="scan-slot">${scanHTML()}</div>
@@ -781,50 +782,42 @@ async function renderBrowse() {
 function folderRow(f, ic = 'folder', sub = '') {
   const pinned = isPinned(f.id)
   return `<button class="row folder" data-folder="${esc(f.id)}" data-name="${esc(f.name)}">
-    <span class="fic" style="--fh:${folderHue(f.id)}">${icon(ic)}</span><span class="rt"><b>${esc(f.name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${pinned ? `<span class="pin-dot" title="Pinned">${icon('pin')}</span>` : ''}${icon('chevron_right', 'chev')}</button>`
+    <span class="fic" data-tone="${toneOf(f.id)}">${icon(ic)}</span><span class="rt"><b>${esc(f.name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${pinned ? `<span class="pin-dot" title="Pinned">${icon('pin')}</span>` : ''}${icon('chevron_right', 'chev')}</button>`
 }
 
 // ---------- book actions ----------
-async function bookSheet(b) {
+async function bookSheet(b, anchor) {
   if (!b) return
   const [f, p] = await Promise.all([lib.getFile(b.id), lib.getProgress(b.id)])
   const fmt = lib.FORMATS[b.ext]
   const local = b.id.startsWith('local:')
-  const s = sheet(`
-    <div class="bs-head">${cover(b, { progress: p?.fraction || 0 })}
-      <div><h2>${esc(b.title)}</h2>
-      <p>${esc(b.path || b.folder || '')}</p>
-      <p class="quiet">${esc(fmt?.label || b.ext.toUpperCase())}${b.size ? ' · ' + bytes(b.size) : ''}${p ? ` · ${Math.round(p.fraction * 100)}% read, ${esc(ago(p.t))}` : ''}</p></div></div>
-    <div class="bs-actions">
-      <button class="btn big" id="bs-read">${icon('book_open')} ${p ? 'Continue reading' : fmt?.kind === 'drive' ? 'Open in Google Drive' : 'Read'}</button>
-      ${fmt?.kind === 'drive' ? '' : f
-    ? `<label class="toggle"><span><b>Keep offline</b><small>Saved on this device · ${bytes(f.size)}</small></span><input type="checkbox" id="bs-pin" ${f.pinned ? 'checked' : ''}><i></i></label>
-           <button class="btn ghost" id="bs-rm">${icon('trash_2')} Remove from this device</button>`
-    : `<button class="btn ghost" id="bs-dl">${icon('download')} Keep offline</button>`}
-      ${p ? `<button class="btn ghost" id="bs-forget">${icon('rotate_cw')} Start from the beginning</button>` : ''}
-      ${local ? '' : `<a class="btn ghost" href="${drive.driveUrl(b.id)}" target="_blank" rel="noopener">${icon('external_link')} Open in Google Drive</a>`}
-    </div>`)
-  const P = s.panel
-  $('#bs-read', P).onclick = () => {
-    const card = $(`#view [data-book="${CSS.escape(b.id)}"]`)
-    let auth
-    if (!lib.offline.has(b.id) && !drive.isAuthorized() && navigator.onLine && fmt?.kind !== 'drive') { auth = drive.ensureAuth(); auth.catch(() => {}) }
-    s.close()
-    setTimeout(() => openBook(b, { auth, from: card }), 60)
-  }
-  $('#bs-pin', P)?.addEventListener('change', e => lib.setPinned(b.id, e.target.checked).then(() => persist()))
-  const rm = $('#bs-rm', P)
-  if (rm) rm.onclick = async () => { await lib.removeFile(b.id); s.close(); toast('Removed from this device') }
-  const dl = $('#bs-dl', P)
-  if (dl) dl.onclick = () => {
-    if (!navigator.onLine) { toast("You're offline"); return }
-    const auth = drive.isAuthorized() ? null : drive.ensureAuth()
-    auth?.catch(() => {})
-    s.close()
-    downloadBooks([b], { pinned: true, auth })
-  }
-  const fg = $('#bs-forget', P)
-  if (fg) fg.onclick = async () => { await lib.forgetProgress(b.id); s.close(); render() }
+  const viaDrive = fmt?.kind === 'drive'
+  const card = $(`#view [data-book="${CSS.escape(b.id)}"]`)
+  popMenu(anchor || card || document.body, {
+    title: b.title,
+    sub: [fmt?.label || b.ext.toUpperCase(), b.size ? bytes(b.size) : '', p ? `${Math.round(p.fraction * 100)}% read` : ''].filter(Boolean).join(', '),
+    items: [
+      {
+        label: p ? 'Continue reading' : viaDrive ? 'Open in Google Drive' : 'Read', icon: 'book_open', primary: true,
+        onClick: () => {
+          let auth
+          if (!lib.offline.has(b.id) && !drive.isAuthorized() && navigator.onLine && !viaDrive) { auth = drive.ensureAuth(); auth.catch(() => {}) }
+          setTimeout(() => openBook(b, { auth, from: card }), 250)
+        },
+      },
+      !viaDrive && (f
+        ? { label: 'Keep offline', checked: !!f.pinned, onClick: () => lib.setPinned(b.id, !f.pinned).then(() => { if (!f.pinned) persist(); toast(f.pinned ? 'No longer kept offline' : 'Kept offline') }) }
+        : { label: 'Keep offline', icon: 'download', onClick: () => {
+          if (!navigator.onLine) { toast("You're offline"); return }
+          const auth = drive.isAuthorized() ? null : drive.ensureAuth()
+          auth?.catch(() => {})
+          downloadBooks([b], { pinned: true, auth })
+        } }),
+      f && { label: `Remove from this device (${bytes(f.size)})`, icon: 'trash_2', danger: true, onClick: () => lib.removeFile(b.id).then(() => toast('Removed from this device')) },
+      p && { label: 'Start from the beginning', icon: 'refresh_cw', onClick: () => lib.forgetProgress(b.id).then(() => render()) },
+      !local && { label: 'Open in Google Drive', icon: 'external_link', href: drive.driveUrl(b.id) },
+    ],
+  })
 }
 
 async function persist() {
@@ -945,7 +938,7 @@ async function renderSettings() {
       <div class="item"><span><b>Version ${esc(APP_VERSION)}</b><small>Updates arrive by themselves when you're online</small></span><button class="btn ghost sm" data-act="update-app">Check now</button></div>
       <div class="item"><span><b>Erase from this device</b><small>Downloads, library list and sign-in</small></span><button class="btn ghost sm danger" data-act="erase">Erase</button></div>
     </section>
-    <p class="fine center">Pustakam uses pdf.js, foliate-js and mammoth.js (open source).</p>`
+    <p class="fine center">Pustakam uses pdf.js, foliate-js and mammoth.js. Its look follows the design of Artefact by Chethan616 (MIT or Apache 2.0).</p>`
   $('#limit').onchange = async e => {
     await db.setSetting('cacheLimitMB', Number(e.target.value))
     const removed = await lib.enforceLimit()

@@ -2,7 +2,7 @@
 // without internet. Your books are stored separately (IndexedDB), not here.
 // This file is generated; the version changes whenever any app file changes.
 
-const VERSION = '8d65e4d1d1'
+const VERSION = 'b0cb2bbccd'
 const APP_CACHE = 'pk-app-' + VERSION
 const RUNTIME = 'pk-runtime-v1'
 const FILES = [
@@ -42,13 +42,13 @@ const FILES = [
   "vendor/foliate/vendor/fflate.js",
   "vendor/foliate/vendor/zip.js",
   "vendor/foliate/view.js",
-  "vendor/fonts/hind-guntur-latin-400-normal.woff2",
-  "vendor/fonts/hind-guntur-latin-600-normal.woff2",
-  "vendor/fonts/hind-guntur-latin-700-normal.woff2",
+  "vendor/fonts/fraunces-latin-700-normal.woff2",
   "vendor/fonts/hind-guntur-telugu-400-normal.woff2",
   "vendor/fonts/hind-guntur-telugu-600-normal.woff2",
   "vendor/fonts/hind-guntur-telugu-700-normal.woff2",
-  "vendor/fonts/kalam-latin-700-normal.woff2",
+  "vendor/fonts/plus-jakarta-sans-latin-500-normal.woff2",
+  "vendor/fonts/plus-jakarta-sans-latin-700-normal.woff2",
+  "vendor/fonts/plus-jakarta-sans-latin-800-normal.woff2",
   "vendor/mammoth/mammoth.browser.min.js",
   "vendor/pdfjs/iccs/CGATS001Compat-v2-micro.icc",
   "vendor/pdfjs/pdf.min.mjs",

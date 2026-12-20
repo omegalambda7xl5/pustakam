@@ -15,7 +15,7 @@ const THEMES = {
 }
 
 let cur = null // { book, ctrl, abort, saveTimer, pos }
-let prefs = { theme: 'auto', size: 100, flow: 'paginated' }
+let prefs = { theme: 'auto', size: 100, flow: 'paginated', invert: false }
 db.getSetting('readerPrefs', prefs).then(p => { prefs = { ...prefs, ...p } })
 
 const R = () => $('#reader')
@@ -30,6 +30,7 @@ const themePrefs = () => {
 function applyTheme() {
   const t = resolvedTheme()
   R().dataset.rtheme = t
+  R().toggleAttribute('data-invert', !!prefs.invert)
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEMES[t].bg)
   cur?.ctrl?.setPrefs?.(themePrefs())
 }
@@ -186,7 +187,7 @@ function closeReader(me) {
   r.classList.remove('bars', 'ready')
   $('#r-stage').innerHTML = ''
   document.body.classList.remove('reading')
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', getComputedStyle(document.documentElement).getPropertyValue('--bar').trim() || '#8a5a2e')
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', matchMedia('(prefers-color-scheme: dark)').matches ? '#1c2142' : '#c9d2f3')
   document.dispatchEvent(new Event('reader-closed'))
 }
 
@@ -275,7 +276,8 @@ async function showSettings() {
     <div class="swatches">${themeBtns}</div>
     ${k === 'pdf' ? `
       <div class="row-lbl">Zoom <span class="hint">or pinch / double-tap the page</span></div>
-      <div class="stepper"><button data-z="out" aria-label="Zoom out">${icon('zoom_out')}</button><button data-z="fit" class="wide">${icon('move_horizontal')} Fit width</button><button data-z="in" aria-label="Zoom in">${icon('zoom_in')}</button></div>` : ''}
+      <div class="stepper"><button data-z="out" aria-label="Zoom out">${icon('zoom_out')}</button><button data-z="fit" class="wide">${icon('move_horizontal')} Fit width</button><button data-z="in" aria-label="Zoom in">${icon('zoom_in')}</button></div>
+      <label class="toggle"><span><b>Invert colours at night</b><small>White text on black. Good for plain text, bad for scans and photos</small></span><input type="checkbox" id="r-inv" ${prefs.invert ? 'checked' : ''}><i></i></label>` : ''}
     ${k !== 'pdf' && !me.ctrl.fixed ? `
       <div class="row-lbl">Text size</div>
       <div class="stepper"><button data-s="-" aria-label="Smaller text">A−</button><output id="r-size">${prefs.size}%</output><button data-s="+" aria-label="Bigger text">A+</button></div>` : ''}
@@ -309,6 +311,8 @@ async function showSettings() {
       me.ctrl.setPrefs?.(themePrefs()); savePrefs()
     }
   })
+  const inv = $('#r-inv', p)
+  if (inv) inv.onchange = e => { prefs.invert = e.target.checked; applyTheme(); savePrefs() }
   $('#r-pin', p).onchange = async e => {
     const ok = await lib.setPinned(me.book.id, e.target.checked)
     if (!ok) { e.target.checked = false; toast('Wait for the book to finish downloading first.') }
