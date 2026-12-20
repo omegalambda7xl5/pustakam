@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Pustakam</title>
+  <meta name="description" content="Read the books in your Google Drive on any phone or PC, online or offline.">
+  <meta name="theme-color" content="#8a5a2e">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Pustakam">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="preload" href="vendor/fonts/hind-guntur-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <header class="appbar">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="2" width="26" height="28" rx="3" fill="#b98250"/><rect x="3" y="2" width="4" height="28" rx="2" fill="#000" opacity=".18"/><rect x="9.5" y="9" width="16" height="10" rx="2" fill="#fff" stroke="#2350c8" stroke-width="1.6"/><path d="M12.5 12.6h10M12.5 15.6h6.5" stroke="#2350c8" stroke-width="1.4" stroke-linecap="round"/></svg>
+      <b>Pustakam</b>
+    </div>
+    <div class="status" id="status" aria-live="polite"></div>
+    <button class="ib on-bar" id="btn-local" aria-label="Open a file from this device" title="Open a file from this device">
+      <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M12 12v6"/><path d="m15 15-3-3-3 3"/></svg>
+    </button>
+  </header>
+
+  <main id="view" class="view" aria-live="polite">
+    <div class="boot"><div class="skel"></div><div class="skel"></div></div>
+  </main>
+
+  <nav class="tabs" aria-label="Sections">
+    <button data-tab="home" aria-current="page"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 6 4 14"/><path d="M12 6v14"/><path d="M8 8v12"/><path d="M4 4v16"/></svg><span>Library</span></button>
+    <button data-tab="browse"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg><span>Drive</span></button>
+    <button data-tab="offline"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></svg><span>Offline</span></button>
+    <button data-tab="settings"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg><span>Settings</span></button>
+  </nav>
+
+  <section id="reader" class="reader" hidden aria-label="Reader">
+    <div id="r-stage" class="r-stage"></div>
+    <div id="r-load" class="r-load">
+      <div class="r-cover"></div>
+      <p class="r-msg">Opening…</p>
+      <div class="r-progress" hidden><b></b></div>
+      <button class="btn ghost" id="r-cancel">Cancel</button>
+    </div>
+    <header class="r-top">
+      <button class="ib" id="r-back" aria-label="Back to library">
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
+      </button>
+      <div class="r-title"><b id="r-title"></b><small id="r-sub"></small></div>
+      <button class="ib" id="r-toc" aria-label="Contents" hidden>
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12h-8"/><path d="M21 6H8"/><path d="M21 18h-8"/><path d="M3 6v4c0 1.1.9 2 2 2h3"/><path d="M3 10v6c0 1.1.9 2 2 2h3"/></svg>
+      </button>
+      <button class="ib" id="r-aa" aria-label="Reading settings">
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 16 2.536-7.328a1.02 1.02 1 0 1 1.928 0L22 16"/><path d="M15.697 14h5.606"/><path d="m2 16 4.039-9.69a.5.5 0 0 1 .923 0L11 16"/><path d="M3.304 13h6.392"/></svg>
+      </button>
+    </header>
+    <footer class="r-bot">
+      <span id="r-pos"></span>
+      <input type="range" id="r-slider" min="0" max="1000" step="1" value="0" aria-label="Jump to a place in the book">
+      <span id="r-pct"></span>
+    </footer>
+  </section>
+
+  <div id="sheet" class="sheet" hidden></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <input type="file" id="local-file" hidden accept=".pdf,.epub,.mobi,.azw,.azw3,.kf8,.prc,.fb2,.fbz,.zip,.cbz,.txt,.md,.docx,application/pdf,application/epub+zip">
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

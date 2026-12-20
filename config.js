@@ -1,0 +1,11 @@
+// Pustakam settings.
+//
+// Paste your Google OAuth Client ID between the quotes below, then upload this
+// file with the rest of the app. Every phone and PC that opens the app will use it.
+// (You can also leave it empty and paste the ID into the app's setup screen,
+// but then you have to do that once on every device.)
+//
+// Example: '1234567890-abc123def456.apps.googleusercontent.com'
+export const CLIENT_ID = ''
+
+export const APP_VERSION = '1.0.0'
