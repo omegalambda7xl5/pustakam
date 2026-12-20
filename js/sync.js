@@ -80,12 +80,22 @@ export function syncNow({ keepalive = false } = {}) {
         libsChanged = true
       } else if (libsAt > (remote.libsAt || 0)) push = true
 
+      // pinned folders: the newer list wins
+      const pinsAt = await db.getSetting('pinsAt', 0)
+      if ((remote.pinsAt || 0) > pinsAt && Array.isArray(remote.pins)) {
+        await db.setSetting('pins', remote.pins)
+        await db.setSetting('pinsAt', remote.pinsAt)
+        libsChanged = true
+      } else if (pinsAt > (remote.pinsAt || 0)) push = true
+
       if (push) {
         const libs = await db.getSetting('libraries', [])
         const out = {
           v: 1, at: Date.now(), progress: merged,
           libs: libs.map(l => ({ id: l.id, name: l.name })),
           libsAt: Math.max(libsAt, remote.libsAt || 0),
+          pins: await db.getSetting('pins', []),
+          pinsAt: Math.max(pinsAt, remote.pinsAt || 0),
         }
         fileId = await drive.appWrite(fileId, NAME, out, { keepalive })
         await db.put('kv', fileId, 'syncFileId')

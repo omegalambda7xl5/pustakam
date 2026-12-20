@@ -2,7 +2,7 @@
 // without internet. Your books are stored separately (IndexedDB), not here.
 // This file is generated; the version changes whenever any app file changes.
 
-const VERSION = 'bf681d24fd'
+const VERSION = '8d65e4d1d1'
 const APP_CACHE = 'pk-app-' + VERSION
 const RUNTIME = 'pk-runtime-v1'
 const FILES = [

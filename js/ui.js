@@ -105,6 +105,30 @@ export function sheet(html, { onOpen, cls = '' } = {}) {
   }
   pushLayer(close)
   wrap.onclick = e => { if (e.target.closest('[data-close]')) closeTop() }
+  // drag the sheet down to close it
+  let drag = null
+  panel.addEventListener('pointerdown', e => {
+    const top = panel.getBoundingClientRect().top
+    if (e.clientY - top > 64 || panel.scrollTop > 0) return
+    drag = { y: e.clientY, dy: 0, id: e.pointerId }
+    panel.style.transition = 'none'
+  })
+  panel.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return
+    drag.dy = Math.max(0, e.clientY - drag.y)
+    if (drag.dy > 4) panel.setPointerCapture?.(e.pointerId)
+    panel.style.transform = `translateY(${drag.dy}px)`
+  })
+  const end = () => {
+    if (!drag) return
+    const far = drag.dy > 90
+    drag = null
+    panel.style.transition = ''
+    panel.style.transform = ''
+    if (far) closeTop()
+  }
+  panel.addEventListener('pointerup', end)
+  panel.addEventListener('pointercancel', end)
   onOpen?.(panel)
   return { panel, close: () => closeTop() }
 }

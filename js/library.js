@@ -110,13 +110,13 @@ export async function removeLibrary(id) {
 
 // Walk every folder under the library root and record each readable file.
 export async function scanLibrary(lib, { onProgress, signal } = {}) {
-  const queue = [{ id: lib.id, path: [] }]
+  const queue = [{ id: lib.id, path: [], ids: [] }]
   const seen = new Set([lib.id])
   const books = new Map()
   let folders = 0
   let active = 0
 
-  async function handle({ id, path }) {
+  async function handle({ id, path, ids }) {
     if (signal?.aborted) throw new DOMException('Scan cancelled', 'AbortError')
     const items = (await drive.listChildren(id, signal)).map(slim)
     await db.put('kv', { at: Date.now(), items }, 'list:' + id)
@@ -126,11 +126,11 @@ export async function scanLibrary(lib, { onProgress, signal } = {}) {
       if (isFolder(it)) {
         if (!seen.has(it.id)) {
           seen.add(it.id)
-          queue.push({ id: it.id, path: [...path, it.name] })
+          queue.push({ id: it.id, path: [...path, it.name], ids: [...ids, id] })
         }
       } else if (formatOf(it.name) && !books.has(it.id)) {
         books.set(it.id, bookFrom(it, folderName, {
-          folderId: id, path: [lib.name, ...path].join(' / '), libId: lib.id,
+          folderId: id, anc: [...ids, id], path: [lib.name, ...path].join(' / '), libId: lib.id,
         }))
       }
     }
@@ -172,6 +172,25 @@ export async function scanLibrary(lib, { onProgress, signal } = {}) {
   await db.setSetting('libraries', libs) // counts are local; don't bump libsAt
   index = null
   return { books: books.size, folders }
+}
+
+// ---------- pinned folders ----------
+export const getPins = () => db.getSetting('pins', [])
+export async function setPins(pins) {
+  await db.setSetting('pins', pins)
+  await db.setSetting('pinsAt', Date.now())
+}
+export async function togglePin(folder) {
+  const pins = await getPins()
+  const i = pins.findIndex(p => p.id === folder.id)
+  if (i >= 0) pins.splice(i, 1)
+  else pins.push({ id: folder.id, name: folder.name })
+  await setPins(pins)
+  return i < 0
+}
+// books inside a folder, its subfolders included (needs a scan made by this version)
+export function booksUnder(id) {
+  return (index || []).filter(b => b.libId === id || b.folderId === id || b.anc?.includes(id))
 }
 
 // ---------- index + search ----------

@@ -8,4 +8,4 @@
 // Example: '1234567890-abc123def456.apps.googleusercontent.com'
 export const CLIENT_ID = '72392406847-m55vbq171jjmos45pbg22gp87t40g53q.apps.googleusercontent.com'
 
-export const APP_VERSION = '1.0.0'
+export const APP_VERSION = '1.1.0'

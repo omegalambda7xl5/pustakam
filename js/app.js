@@ -18,6 +18,9 @@ const S = {
   scan: null,
   dl: null,
   reg: null,
+  layout: 'grid',
+  pins: [],
+  folderFilter: null,
 }
 const known = new Map() // every book currently on screen, by id
 const remember = b => { known.set(b.id, b); return b }
@@ -30,6 +33,8 @@ async function boot() {
   bindChrome()
   await Promise.all([lib.loadIndex(), lib.loadOffline(), loadProgressMap()])
   S.libs = await lib.getLibraries()
+  S.pins = await lib.getPins()
+  S.layout = await db.getSetting('layout', 'grid')
   render()
   updateStatus()
   if (drive.hasClientId() && navigator.onLine) startGoogle()
@@ -67,7 +72,7 @@ function afterAuth() {
 }
 
 async function refreshFromSync(d) {
-  if (d.libsChanged) S.libs = await lib.getLibraries()
+  if (d.libsChanged) { S.libs = await lib.getLibraries(); S.pins = await lib.getPins() }
   await loadProgressMap()
   if (!isTyping()) render()
 }
@@ -95,6 +100,14 @@ function bindChrome() {
   })
   v.addEventListener('click', onViewClick)
   v.addEventListener('contextmenu', e => {
+    const fo = e.target.closest('[data-pin], [data-folder]')
+    if (fo) {
+      const id = fo.dataset.pin || fo.dataset.folder
+      if (id === 'root' || id === 'shared') return
+      e.preventDefault()
+      folderSheet({ id, name: fo.dataset.name })
+      return
+    }
     const el = e.target.closest('[data-book]')
     if (!el) return
     e.preventDefault()
@@ -108,11 +121,16 @@ function bindChrome() {
   })
 }
 
+const TAB_ORDER = ['home', 'browse', 'offline', 'settings']
 function go(tab) {
-  if (S.tab === 'browse' && tab !== 'browse') closeLayers(S.browse.length - 1)
-  S.tab = tab
-  render()
-  scrollTo({ top: 0 })
+  if (tab === S.tab) { scrollTo({ top: 0, behavior: 'smooth' }); return }
+  if (S.tab === 'browse') closeLayers(S.browse.length - 1)
+  const dir = TAB_ORDER.indexOf(tab) < TAB_ORDER.indexOf(S.tab) ? 'back' : 'fwd'
+  withTransition(() => {
+    S.tab = tab
+    scrollTo({ top: 0 })
+    return render()
+  }, dir)
 }
 
 function updateStatus() {
@@ -133,6 +151,10 @@ function updateStatus() {
 // ---------------------------------------------------------------- clicks
 function onViewClick(e) {
   const t = e.target
+  const lay = t.closest('[data-layout]')
+  if (lay) { setLayout(lay.dataset.layout); return }
+  const pin = t.closest('[data-pin]')
+  if (pin) { openPin({ id: pin.dataset.pin, name: pin.dataset.name }, S.tab); return }
   const more = t.closest('[data-more]')
   if (more) { e.stopPropagation(); bookSheet(known.get(more.dataset.more)); return }
   const bk = t.closest('[data-book]')
@@ -147,6 +169,20 @@ function onViewClick(e) {
   if (chip) { S.libFilter = chip.dataset.lib; renderShelf(); return }
   const sort = t.closest('[data-sort]')
   if (sort) { S.sort = sort.dataset.sort; renderShelf(); return }
+}
+
+async function setLayout(id) {
+  if (id === S.layout) return
+  S.layout = id
+  db.setSetting('layout', id)
+  await withTransition(() => {
+    $$('[data-layout]').forEach(b => b.setAttribute('aria-checked', b.dataset.layout === id))
+    if (S.tab === 'home') { if (S.q.trim()) renderResults(); else renderShelf() }
+    else if (S.tab === 'browse') {
+      const box = $('#blist .books')
+      if (box) { box.className = booksClass(); box.innerHTML = booksHTML(S.folderBooks || []) }
+    }
+  })
 }
 
 function openFromUI(book, el) {
@@ -211,6 +247,22 @@ const actions = {
     }
   },
   'refresh-folder': () => renderBrowse(),
+  async 'pin-folder'() {
+    const f = S.browse[S.browse.length - 1]
+    await togglePin({ id: f.id, name: f.name })
+    renderBrowse()
+  },
+  'clear-folder'() {
+    S.folderFilter = null
+    withTransition(() => { const p = $('.pins'); if (p) p.outerHTML = pinsHTML('home'); renderShelf() })
+  },
+  'folder-in-drive'() {
+    const f = S.folderFilter
+    if (!f) return
+    S.folderFilter = null
+    openPin(f, 'browse')
+    render()
+  },
   'rescan'(btn) {
     const l = S.libs.find(x => x.id === btn.dataset.id)
     const auth = drive.ensureAuth()
@@ -290,10 +342,10 @@ function render() {
   updateStatus()
   const v = $('#view')
   v.dataset.tab = S.tab
-  if (S.tab === 'home') renderHome()
-  else if (S.tab === 'browse') renderBrowse()
-  else if (S.tab === 'offline') renderOffline()
-  else renderSettings()
+  if (S.tab === 'home') return renderHome()
+  if (S.tab === 'browse') return renderBrowse()
+  if (S.tab === 'offline') return renderOffline()
+  return renderSettings()
 }
 
 // ---------- home / library ----------
@@ -332,16 +384,134 @@ function stackArt() {
   return `<div class="stack-art" aria-hidden="true">${fake.map(cover2 => cover(cover2)).join('')}</div>`
 }
 
+// ---------- layouts ----------
+const LAYOUTS = [
+  { id: 'grid', label: 'Grid', ic: 'grid_3x3' },
+  { id: 'large', label: 'Large covers', ic: 'grid_2x2' },
+  { id: 'list', label: 'List', ic: 'list' },
+  { id: 'shelf', label: 'Shelf', ic: 'library_big' },
+]
+function layoutSwitch() {
+  return `<div class="lswitch" role="radiogroup" aria-label="Layout">${LAYOUTS.map(l =>
+    `<button role="radio" aria-checked="${S.layout === l.id}" data-layout="${l.id}" title="${l.label}" aria-label="${l.label}">${icon(l.ic)}</button>`).join('')}</div>`
+}
+const booksClass = () => `books L-${S.layout}`
+const booksHTML = list => S.layout === 'list' ? list.map(b => bookRow(b)).join('') : list.map(bookTile).join('')
+
+// Animate a screen change. dir: 'fwd' / 'back' slide sideways, 'fade' cross-fades.
+function withTransition(fn, dir = 'fade') {
+  if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const root = document.documentElement
+    root.dataset.dir = dir
+    const t = document.startViewTransition(fn)
+    t.finished.finally(() => { if (root.dataset.dir === dir) delete root.dataset.dir })
+    return t.updateCallbackDone
+  }
+  return Promise.resolve(fn())
+}
+
+// ---------- pinned folders ----------
+const FOLDER_HUES = [36, 205, 352, 268, 150, 18]
+function folderHue(id) {
+  let h = 0
+  for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0
+  return FOLDER_HUES[h % FOLDER_HUES.length]
+}
+const isPinned = id => S.pins.some(p => p.id === id)
+function pinCount(id) {
+  const l = S.libs.find(x => x.id === id)
+  if (l) return l.count
+  return lib.booksUnder(id).length
+}
+function pinsHTML(where) {
+  if (!S.pins.length) {
+    return where === 'home' && S.libs.length
+      ? `<p class="pin-hint">${icon('pin')} Pin the folders you open most. In the Drive tab, open a folder and tap <b>Pin</b>.</p>` : ''
+  }
+  return `<section class="pins"><h2 class="sec">Pinned folders</h2>
+    <div class="pinrow">${S.pins.map(p => {
+      const n = pinCount(p.id)
+      const active = S.folderFilter?.id === p.id
+      return `<button class="fcard${active ? ' on' : ''}" data-pin="${esc(p.id)}" data-name="${esc(p.name)}" style="--fh:${folderHue(p.id)}" aria-pressed="${active}">
+        <span class="fpaper"></span>
+        <span class="fbody"><b>${esc(p.name)}</b><small>${n ? num(n) + (n === 1 ? ' book' : ' books') : 'Folder'}</small></span>
+      </button>`
+    }).join('')}</div></section>`
+}
+
+async function togglePin(folder) {
+  const on = await lib.togglePin(folder)
+  S.pins = await lib.getPins()
+  if (!on && S.folderFilter?.id === folder.id) S.folderFilter = null
+  sync.soon(5000)
+  toast(on ? `Pinned ${folder.name}` : `Unpinned ${folder.name}`)
+  return on
+}
+
+function openPin(p, where) {
+  const inLibrary = lib.booksUnder(p.id).length > 0
+  if (where === 'home' && inLibrary) {
+    S.folderFilter = S.folderFilter?.id === p.id ? null : p
+    withTransition(() => { $('.pins')?.outerHTML && ($('.pins').outerHTML = pinsHTML('home')); renderShelf() })
+      .then(() => { if (S.folderFilter) $('#shelf')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) })
+    return
+  }
+  // not scanned into the library: open it in the Drive tab
+  if (S.tab !== 'browse') { S.tab = 'browse'; S.browse = [{ id: 'top', name: 'Drive' }]; updateStatus() }
+  else closeLayers(S.browse.length - 1)
+  setTimeout(() => openFolder({ id: p.id, name: p.name }), S.browse.length > 1 ? 120 : 0)
+}
+
+function folderSheet(f) {
+  const pinned = isPinned(f.id)
+  const inLib = S.libs.some(l => l.id === f.id)
+  const s = sheet(`
+    <div class="fs-head"><span class="fcard mini" style="--fh:${folderHue(f.id)}"><span class="fpaper"></span><span class="fbody"></span></span>
+      <div><h2>${esc(f.name)}</h2><p class="quiet">${pinCount(f.id) ? num(pinCount(f.id)) + ' books in your library' : 'Google Drive folder'}</p></div></div>
+    <div class="bs-actions">
+      <button class="btn big" id="fs-open">${icon('folder_open')} Open</button>
+      <button class="btn ghost" id="fs-pin">${icon(pinned ? 'pin_off' : 'pin')} ${pinned ? 'Unpin' : 'Pin to the top'}</button>
+      ${inLib || ['root', 'shared'].includes(f.id) ? '' : `<button class="btn ghost" id="fs-lib">${icon('folder_plus')} Add to library</button>`}
+    </div>`)
+  $('#fs-open', s.panel).onclick = () => { s.close(); setTimeout(() => openPin(f, S.tab), 80) }
+  $('#fs-pin', s.panel).onclick = async () => { await togglePin(f); s.close(); render() }
+  const add = $('#fs-lib', s.panel)
+  if (add) add.onclick = () => {
+    const auth = drive.ensureAuth()
+    auth.catch(() => {})
+    s.close()
+    lib.addLibrary({ id: f.id, name: f.name }).then(libs => {
+      S.libs = libs
+      sync.soon(5000)
+      startScan([libs.find(l => l.id === f.id)], auth)
+    })
+  }
+}
+
+// ---------- home / library ----------
+function greeting() {
+  const h = new Date().getHours()
+  const part = h < 4 ? 'Reading late' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
+  const name = (localStorage.getItem('pk.name') || '').split(' ')[0]
+  return name ? `${part}, ${name}` : part
+}
+
 async function renderHome() {
   const v = $('#view')
   if (!drive.hasClientId()) { v.innerHTML = setupHTML(); return }
   if (!drive.wasConnected() && !lib.indexSize()) { v.innerHTML = connectHTML(); return }
   const n = lib.indexSize()
+  const off = lib.offline.size
   v.innerHTML = `
-    <div class="searchbar"><label class="search">${icon('search')}<input id="q" type="search" enterkeyhint="search" placeholder="${n ? `Search ${num(n)} books` : 'Search your books'}" value="${esc(S.q)}" autocomplete="off" spellcheck="false"><button class="ib clear" id="q-clear" aria-label="Clear search" ${S.q ? '' : 'hidden'}>${icon('x')}</button></label></div>
+    <section class="hero">
+      <h1>${esc(greeting())}</h1>
+      <p>${n ? `${num(n)} books in your library${off ? `, ${num(off)} saved on this device` : ''}.` : 'Your library is empty so far.'}</p>
+      <label class="search">${icon('search')}<input id="q" type="search" enterkeyhint="search" placeholder="${n ? 'Search titles' : 'Search your books'}" value="${esc(S.q)}" autocomplete="off" spellcheck="false"><button class="ib clear" id="q-clear" aria-label="Clear search" ${S.q ? '' : 'hidden'}>${icon('x')}</button></label>
+    </section>
     <div id="scan-slot">${scanHTML()}</div>
     <div id="results" hidden></div>
     <div id="home-main">
+      ${pinsHTML('home')}
       <section id="continue"></section>
       ${S.libs.length ? '' : `<section class="card nudge">
         <h2>Choose the folders that hold your books</h2>
@@ -380,7 +550,8 @@ async function renderContinue() {
 
 function shelfList() {
   let list = lib.loadIndexSync()
-  if (S.libFilter) list = list.filter(b => b.libId === S.libFilter)
+  if (S.folderFilter) list = lib.booksUnder(S.folderFilter.id)
+  else if (S.libFilter) list = list.filter(b => b.libId === S.libFilter)
   if (S.sort === 'recent') list = [...list].sort((a, b) => (b.modified || '').localeCompare(a.modified || ''))
   return list
 }
@@ -392,23 +563,32 @@ function renderShelf() {
   const list = shelfList()
   const total = lib.indexSize()
   const unscanned = S.libs.filter(l => !l.scannedAt)
+  const ff = S.folderFilter
+  const oldScan = ff && !lib.loadIndexSync().some(b => b.anc)
+  const title = ff ? ff.name : S.libFilter ? (S.libs.find(l => l.id === S.libFilter)?.name || 'Library') : 'All books'
   el.innerHTML = `
     <div class="shelf-head">
-      <h2 class="sec">${S.libFilter ? esc(S.libs.find(l => l.id === S.libFilter)?.name || 'Library') : 'All books'} <span class="count">${num(list.length)}</span></h2>
+      <h2 class="sec">${esc(title)} <span class="count">${num(list.length)}</span></h2>
+      ${layoutSwitch()}
+    </div>
+    <div class="shelf-tools">
+      ${ff ? `<button class="chipx" data-act="clear-folder">${icon('x')} Show all books</button>
+              <button class="chipx" data-act="folder-in-drive">${icon('folder_open')} Open in Drive tab</button>`
+    : S.libs.length > 1 ? `<div class="chips"><button data-lib="" class="${!S.libFilter ? 'on' : ''}">All <span>${num(total)}</span></button>${S.libs.map(l =>
+      `<button data-lib="${esc(l.id)}" class="${S.libFilter === l.id ? 'on' : ''}">${esc(l.name)} <span>${num(l.count)}</span></button>`).join('')}</div>` : '<span></span>'}
       <div class="seg sm" role="group" aria-label="Sort"><button data-sort="title" class="${S.sort === 'title' ? 'on' : ''}">A–Z</button><button data-sort="recent" class="${S.sort === 'recent' ? 'on' : ''}">Newest</button></div>
     </div>
-    ${S.libs.length > 1 ? `<div class="chips"><button data-lib="" class="${!S.libFilter ? 'on' : ''}">All <span>${num(total)}</span></button>${S.libs.map(l =>
-      `<button data-lib="${esc(l.id)}" class="${S.libFilter === l.id ? 'on' : ''}">${esc(l.name)} <span>${num(l.count)}</span></button>`).join('')}</div>` : ''}
-    ${!list.length ? `<div class="empty">${unscanned.length
+    ${oldScan ? `<p class="hits">${icon('refresh_cw')} Books in this folder's subfolders appear after you scan again. <button class="linkbtn" data-act="rescan-all">Scan now</button></p>` : ''}
+    ${!list.length ? `<div class="empty">${unscanned.length && !ff
       ? `<p>${esc(unscanned.map(l => l.name).join(', '))} ${unscanned.length > 1 ? "haven't" : "hasn't"} been scanned yet.</p><button class="btn" data-act="rescan-all">${icon('refresh_cw')} Scan now</button>`
       : '<p>No books here yet.</p>'}</div>` : ''}
-    <div class="grid" id="grid"></div>
+    <div class="${booksClass()}" id="grid"></div>
     <div id="more" class="more"></div>`
   let shown = 0
   const grid = $('#grid')
   const step = () => {
     const next = list.slice(shown, shown + 60)
-    grid.insertAdjacentHTML('beforeend', next.map(bookTile).join(''))
+    grid.insertAdjacentHTML('beforeend', booksHTML(next))
     shown += next.length
     if (shown >= list.length) shelfIO?.disconnect()
   }
@@ -421,9 +601,13 @@ function renderShelf() {
 function bookTile(b) {
   remember(b)
   const p = progressMap.get(b.id)
+  const f = lib.FORMATS[b.ext]
+  const meta = S.layout === 'shelf' ? ''
+    : S.layout === 'large'
+      ? `<div class="bmeta big"><b>${esc(b.title)}</b><span>${esc(f?.label || b.ext.toUpperCase())}${b.size ? ', ' + bytes(b.size) : ''}${p ? `, ${Math.round(p.fraction * 100)}% read` : ''}</span></div>`
+      : `<div class="bmeta"><span>${esc(b.folder || '')}</span></div>`
   return `<div class="book" data-book="${esc(b.id)}" tabindex="0" role="button" aria-label="${esc(b.title)}">
-    ${cover(b, { progress: p?.fraction || 0, offline: lib.offline.has(b.id) })}
-    <div class="bmeta"><span>${esc(b.folder || '')}</span></div>
+    ${cover(b, { progress: p?.fraction || 0, offline: lib.offline.has(b.id) })}${meta}
   </div>`
 }
 
@@ -434,7 +618,7 @@ function bookRow(b, { more = true } = {}) {
   const f = lib.FORMATS[b.ext]
   return `<div class="row" data-book="${esc(b.id)}" tabindex="0" role="button">
     ${cover(b)}
-    <span class="rt"><b>${esc(b.title)}</b><small>${esc(f?.label || b.ext.toUpperCase())}${b.size ? ' · ' + bytes(b.size) : ''}${p ? ` · ${Math.round(p.fraction * 100)}% read` : ''}${b.path || b.folder ? ' · ' + esc(b.path || b.folder) : ''}</small></span>
+    <span class="rt"><b>${esc(b.title)}</b><small>${esc(f?.label || b.ext.toUpperCase())}${b.size ? ', ' + bytes(b.size) : ''}${p ? `, ${Math.round(p.fraction * 100)}% read` : ''}${b.path || b.folder ? ' in ' + esc(b.path || b.folder) : ''}</small></span>
     ${off ? `<span class="dot-off" title="Available offline">${icon('check')}</span>` : ''}
     ${f?.kind === 'drive' ? `<span class="tag">Opens in Drive</span>` : ''}
     ${more ? `<button class="ib more" data-more="${esc(b.id)}" aria-label="More for ${esc(b.title)}">${icon('ellipsis_vertical')}</button>` : ''}
@@ -450,7 +634,7 @@ function renderResults() {
   main.hidden = true
   r.hidden = false
   r.innerHTML = hits.length
-    ? `<p class="hits">${hits.length >= 300 ? 'Top 300' : num(hits.length)} ${hits.length === 1 ? 'book' : 'books'}</p><div class="rows">${hits.map(b => bookRow(b)).join('')}</div>`
+    ? `<div class="shelf-head"><p class="hits">${hits.length >= 300 ? 'Top 300' : num(hits.length)} ${hits.length === 1 ? 'book' : 'books'} match</p>${layoutSwitch()}</div><div class="${booksClass()}">${booksHTML(hits)}</div>`
     : `<div class="empty"><p>No book titles match “${esc(S.q)}”.</p>${S.libs.length ? '' : '<p>Add a folder to your library first, from the Drive tab.</p>'}</div>`
 }
 
@@ -533,27 +717,31 @@ async function renderBrowse() {
   if (!drive.hasClientId()) { v.innerHTML = setupHTML(); return }
 
   if (top.id === 'top') {
-    v.innerHTML = `<div class="bhead"><h1>Google Drive</h1><p class="sub">Open a folder and tap <b>Add to library</b> to bring its books into search.</p></div>
+    v.innerHTML = `<div class="bhead"><h1>Google Drive</h1><p class="sub">Open a folder, then tap <b>Add to library</b> to bring its books into search, or <b>Pin</b> to keep it at the top.</p></div>
       ${!drive.isAuthorized() && navigator.onLine ? `<div class="card nudge"><p>${drive.wasConnected() ? 'Your Drive session ended (Google signs you out every hour).' : 'Drive isn\'t connected yet.'}</p><button class="btn" data-act="connect">${icon('cloud_check')} ${drive.wasConnected() ? 'Reconnect' : 'Connect'} Google Drive</button></div>` : ''}
       <div id="scan-slot">${scanHTML()}</div>
+      ${pinsHTML('browse')}
+      <h2 class="sec">Browse</h2>
       <div class="rows folders">
         ${folderRow({ id: 'root', name: 'My Drive' }, 'folder')}
         ${folderRow({ id: 'shared', name: 'Shared with me' }, 'users')}
       </div>
-      ${S.libs.length ? `<h2 class="sec">In your library</h2><div class="rows folders">${S.libs.map(l => folderRow(l, 'library', `${num(l.count)} books · scanned ${ago(l.scannedAt)}`)).join('')}</div>` : ''}`
+      ${S.libs.length ? `<h2 class="sec">In your library</h2><div class="rows folders">${S.libs.map(l => folderRow(l, 'library', `${num(l.count)} books, scanned ${ago(l.scannedAt)}`)).join('')}</div>` : ''}`
     return
   }
 
   const inLib = S.libs.some(l => l.id === top.id)
   const canAdd = !['root', 'shared'].includes(top.id)
+  const pinned = isPinned(top.id)
   v.innerHTML = `${crumbs}
     <div class="bhead"><h1>${esc(top.name)}</h1>
       <div class="bactions">
         ${canAdd ? (inLib
     ? `<span class="pill ok">${icon('check')} In library</span>`
     : `<button class="btn" data-act="add-lib">${icon('folder_plus')} Add to library</button>`) : ''}
+        ${canAdd ? `<button class="btn ghost${pinned ? ' pinned' : ''}" data-act="pin-folder" aria-pressed="${pinned}">${icon('pin')} ${pinned ? 'Pinned' : 'Pin'}</button>` : ''}
         ${navigator.onLine ? `<button class="btn ghost" data-act="keep-folder">${icon('download')} Keep offline</button>` : ''}
-        <button class="ib" data-act="refresh-folder" aria-label="Refresh">${icon('rotate_cw')}</button>
+        <button class="ib" data-act="refresh-folder" aria-label="Refresh">${icon('refresh_cw')}</button>
       </div></div>
     <div id="scan-slot">${scanHTML()}</div>
     <div id="blist"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>`
@@ -585,14 +773,15 @@ async function renderBrowse() {
   bl.innerHTML = `
     ${res.cached ? `<p class="hits">${icon('cloud_off')} Saved list from ${esc(ago(res.at))}</p>` : ''}
     ${folders.length ? `<div class="rows folders">${folders.map(f => folderRow(f)).join('')}</div>` : ''}
-    ${books.length ? `<h2 class="sec">${num(books.length)} ${books.length === 1 ? 'book' : 'books'}</h2><div class="rows">${books.map(b => bookRow(b)).join('')}</div>` : ''}
+    ${books.length ? `<div class="shelf-head"><h2 class="sec">${num(books.length)} ${books.length === 1 ? 'book' : 'books'}</h2>${layoutSwitch()}</div><div class="${booksClass()}">${booksHTML(books)}</div>` : ''}
     ${other ? `<p class="hits">${num(other)} other ${other === 1 ? 'file' : 'files'} here can't be read by Pustakam.</p>` : ''}
     ${!folders.length && !books.length ? '<div class="empty"><p>This folder has no books or folders.</p></div>' : ''}`
 }
 
 function folderRow(f, ic = 'folder', sub = '') {
+  const pinned = isPinned(f.id)
   return `<button class="row folder" data-folder="${esc(f.id)}" data-name="${esc(f.name)}">
-    <span class="fic">${icon(ic)}</span><span class="rt"><b>${esc(f.name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${icon('chevron_right', 'chev')}</button>`
+    <span class="fic" style="--fh:${folderHue(f.id)}">${icon(ic)}</span><span class="rt"><b>${esc(f.name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${pinned ? `<span class="pin-dot" title="Pinned">${icon('pin')}</span>` : ''}${icon('chevron_right', 'chev')}</button>`
 }
 
 // ---------- book actions ----------
