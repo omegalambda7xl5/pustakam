@@ -296,12 +296,18 @@ export async function enforceLimit(keep = []) {
 // ---------- reading positions ----------
 export const getProgress = id => db.get('progress', id)
 
+// A book counts as finished once you reach its last page; it stays finished
+// until you mark it unread or start it again.
+export const atEnd = pos => (pos.total > 1 && pos.page >= pos.total) || (pos.fraction || 0) >= 0.985
+
 export async function saveProgress(book, pos) {
+  const prev = await db.get('progress', book.id)
   const rec = {
     id: book.id, name: book.name, title: book.title, ext: book.ext,
     folder: book.folder || '', size: book.size || 0,
     fraction: Math.max(0, Math.min(1, pos.fraction || 0)),
     page: pos.page || 0, total: pos.total || 0, cfi: pos.cfi || '', t: Date.now(),
+    done: prev?.done || (atEnd(pos) ? Date.now() : 0),
   }
   await db.put('progress', rec)
   events.dispatchEvent(new Event('progress'))
@@ -316,4 +322,57 @@ export async function recent(limit = 12) {
 export async function forgetProgress(id) {
   await db.del('progress', id)
   events.dispatchEvent(new Event('progress'))
+}
+
+export async function setFinished(book, on) {
+  const prev = await db.get('progress', book.id)
+  const rec = {
+    fraction: 0, page: 0, total: 0, cfi: '', ...prev,
+    id: book.id, name: book.name, title: book.title, ext: book.ext, folder: book.folder || '', size: book.size || 0,
+    done: on ? Date.now() : 0, t: Date.now(),
+  }
+  await db.put('progress', rec)
+  events.dispatchEvent(new Event('progress'))
+}
+
+// ---------- bookmarks: { bookId: { t, list: [{ id, fraction, cfi, page, label, toc, at }] } } ----------
+export async function getBookmarks(id) {
+  const all = await db.getSetting('bookmarks', {})
+  return all[id]?.list || []
+}
+export async function setBookmarks(id, list) {
+  const all = await db.getSetting('bookmarks', {})
+  all[id] = { t: Date.now(), list }
+  await db.setSetting('bookmarks', all)
+}
+
+// ---------- reading time, per device so syncing never counts a minute twice ----------
+// stats: { deviceId: { 'YYYY-MM-DD': seconds } }
+export const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+export async function deviceId() {
+  let id = await db.getSetting('deviceId', '')
+  if (!id) { id = Math.random().toString(36).slice(2, 10); await db.setSetting('deviceId', id) }
+  return id
+}
+export async function addReadingTime(sec) {
+  const dev = await deviceId()
+  const all = await db.getSetting('readStats', {})
+  const mine = all[dev] || (all[dev] = {})
+  const k = dayKey()
+  mine[k] = (mine[k] || 0) + sec
+  await db.setSetting('readStats', all)
+}
+export async function readingSummary() {
+  const all = await db.getSetting('readStats', {})
+  const days = {}
+  for (const dev of Object.values(all)) for (const [k, v] of Object.entries(dev)) days[k] = (days[k] || 0) + v
+  const today = dayKey()
+  let week = 0, streak = 0
+  const d = new Date()
+  for (let i = 0; i < 7; i++) { week += days[dayKey(new Date(d.getFullYear(), d.getMonth(), d.getDate() - i))] || 0 }
+  for (let i = days[today] ? 0 : 1; i < 3650; i++) {
+    if ((days[dayKey(new Date(d.getFullYear(), d.getMonth(), d.getDate() - i))] || 0) >= 60) streak++
+    else break
+  }
+  return { today: days[today] || 0, week, streak }
 }

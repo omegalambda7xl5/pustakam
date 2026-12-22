@@ -2,6 +2,7 @@
 // picks the right reader, and handles the top/bottom bars, contents,
 // themes, text size and saving your place.
 
+import { syncThemeColor } from './look.js'
 import * as lib from './library.js'
 import * as drive from './drive.js'
 import * as sync from './sync.js'
@@ -15,7 +16,7 @@ const THEMES = {
 }
 
 let cur = null // { book, ctrl, abort, saveTimer, pos }
-let prefs = { theme: 'auto', size: 100, flow: 'paginated', invert: false }
+let prefs = { theme: 'auto', size: 100, flow: 'paginated', invert: false, wake: true, dim: 0, warm: false, full: false, rate: 1 }
 db.getSetting('readerPrefs', prefs).then(p => { prefs = { ...prefs, ...p } })
 
 const R = () => $('#reader')
@@ -30,6 +31,9 @@ const themePrefs = () => {
 function applyTheme() {
   const t = resolvedTheme()
   R().dataset.rtheme = t
+  const sh = $('#r-shade')
+  sh.style.setProperty('--dim', String((prefs.dim || 0) / 100))
+  sh.classList.toggle('warm', !!prefs.warm)
   R().toggleAttribute('data-invert', !!prefs.invert)
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEMES[t].bg)
   cur?.ctrl?.setPrefs?.(themePrefs())
@@ -115,16 +119,23 @@ export async function openBook(book, { auth, from } = {}) {
     t.finished.finally(() => { const c = $('.r-cover .cover', r); if (c) c.style.viewTransitionName = '' })
   } else show()
 
+  if (prefs.full && document.fullscreenEnabled && !document.fullscreenElement) {
+    document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {})
+  }
   const abort = new AbortController()
-  const me = { book, ctrl: null, abort, saveTimer: 0, pos: null }
+  const me = { book, ctrl: null, abort, saveTimer: 0, pos: null, marks: [], wasDone: false }
   cur = me
   pushLayer(() => closeReader(me))
+  activity()
+  keepAwake()
+  lib.getBookmarks(book.id).then(m => { if (cur === me) { me.marks = m; markState() } })
 
   try {
     const blob = await getBlob(book, auth, abort.signal)
     if (cur !== me) return
     setLoading(true, 'Opening…')
     const saved = await lib.getProgress(book.id)
+    me.wasDone = !!saved?.done
     const mod = await READERS[kind]()
     const file = new File([blob], book.name || 'book', { type: blob.type })
     const stage = $('#r-stage')
@@ -140,8 +151,7 @@ export async function openBook(book, { auth, from } = {}) {
     setLoading(false)
     r.classList.add('ready')
     flashBars()
-    $('#r-toc').hidden = false
-    me.ctrl.getToc?.().then(t => { if (cur === me) $('#r-toc').hidden = !t?.length })
+    $('#r-listen').hidden = !me.ctrl.speakIter || !('speechSynthesis' in window)
   } catch (e) {
     if (cur !== me) return
     if (e.name === 'AbortError') return
@@ -162,6 +172,12 @@ export async function openBook(book, { auth, from } = {}) {
 function onRelocate(me, pos) {
   if (cur !== me) return
   me.pos = pos
+  activity()
+  markState()
+  if (!me.wasDone && lib.atEnd(pos) && me.ctrl) {
+    me.wasDone = true
+    toast('You reached the end. Marked as finished.')
+  }
   $('#r-pos').textContent = pos.label || ''
   $('#r-pct').textContent = Math.round((pos.fraction || 0) * 100) + '%'
   if (!sliding) $('#r-slider').value = Math.round((pos.fraction || 0) * 1000)
@@ -178,6 +194,11 @@ async function save(me) {
 
 function closeReader(me) {
   if (cur !== me) return
+  ttsStop()
+  flushTime()
+  letSleep()
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
+  try { me.ctrl?.clearSearch?.() } catch {}
   cur = null
   me.abort.abort()
   save(me).then(() => sync.soon(2500))
@@ -187,7 +208,7 @@ function closeReader(me) {
   r.classList.remove('bars', 'ready')
   $('#r-stage').innerHTML = ''
   document.body.classList.remove('reading')
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', matchMedia('(prefers-color-scheme: dark)').matches ? '#1c2142' : '#c9d2f3')
+  syncThemeColor()
   document.dispatchEvent(new Event('reader-closed'))
 }
 
@@ -222,45 +243,365 @@ export function initReaderUI() {
     sliding = false
     cur?.ctrl?.goToFraction(slider.value / 1000)
   })
-  $('#r-toc').onclick = showToc
+  $('#r-toc').onclick = () => showNav()
   $('#r-aa').onclick = showSettings
+  $('#r-bm').onclick = toggleBookmark
+  $('#r-pos').onclick = showGoTo
+  $('#r-listen').onclick = () => ttsStart()
+  $('#tts-play').onclick = () => tts.paused ? ttsResume() : ttsPause()
+  $('#tts-stop').onclick = () => ttsStop()
+  $('#tts-rate').onclick = cycleRate
+  $('#tts-sleep').onclick = cycleSleep
+  for (const ev of ['pointerdown', 'wheel', 'keydown']) R().addEventListener(ev, activity, { passive: true })
   document.addEventListener('keydown', e => {
-    if (!cur?.ctrl || e.target.matches?.('input,textarea')) return
-    if (['ArrowRight', 'PageDown'].includes(e.key)) { e.preventDefault(); cur.ctrl.next() }
-    else if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); cur.ctrl.prev() }
+    if (!cur?.ctrl || e.target.matches?.('input,textarea,select') || e.altKey || e.metaKey) return
+    if (document.querySelector('#sheet:not([hidden])') && e.key !== 'Escape') return
+    const k = e.key
+    if (['ArrowRight', 'PageDown'].includes(k) || (k === ' ' && !e.shiftKey)) { e.preventDefault(); cur.ctrl.next() }
+    else if (['ArrowLeft', 'PageUp'].includes(k) || (k === ' ' && e.shiftKey)) { e.preventDefault(); cur.ctrl.prev() }
+    else if (e.ctrlKey && k === 'f' || k === '/') { e.preventDefault(); showNav('search') }
+    else if (e.ctrlKey) return
+    else if (k === 'b') toggleBookmark()
+    else if (k === 'f') toggleFull()
+    else if (k === 'Escape') closeTop()
   })
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden' && cur) {
+      flushTime()
       save(cur).then(() => sync.syncNow({ keepalive: true }).catch(() => {}))
-    }
+    } else if (cur) { activity(); keepAwake() }
+  })
+  setInterval(tick, 15_000)
+}
+
+// ---------- contents, bookmarks and search, in one sheet ----------
+const hl = h => `${esc(h.pre)}<mark>${esc(h.match)}</mark>${esc(h.post)}`
+function jump(me, go) {
+  const back = me.pos ? { ...me.pos } : null
+  Promise.resolve(go()).then(() => {
+    if (back && cur === me) toast('Jumped.', { action: 'Go back', ms: 6000, onAction: () => me.ctrl?.goToPos?.(back) })
   })
 }
 
-async function showToc() {
+async function showNav(tab) {
   const me = cur
   if (!me?.ctrl) return
-  const toc = await me.ctrl.getToc()
-  if (!toc?.length) { toast('This book has no table of contents.'); return }
-  const flat = []
-  const walk = (items, depth) => {
-    for (const it of items) {
-      flat.push({ it, depth })
-      if (it.subitems?.length && depth < 3) walk(it.subitems, depth + 1)
+  const toc = (await me.ctrl.getToc?.()) || []
+  const tabs = [toc.length && ['contents', 'Contents'], ['marks', 'Bookmarks'], me.ctrl.search && ['search', 'Search']].filter(Boolean)
+  if (!tab || !tabs.some(t => t[0] === tab)) tab = me.navTab && tabs.some(t => t[0] === me.navTab) ? me.navTab : tabs[0][0]
+  const s = sheet(`<div class="nav-tabs seg" role="tablist">${tabs.map(([id, l]) => `<button role="tab" data-tab="${id}">${l}</button>`).join('')}</div><div class="nav-body"></div>`, { cls: 'tall' })
+  const body = $('.nav-body', s.panel)
+  const show = id => {
+    me.navTab = id
+    s.panel.querySelectorAll('[data-tab]').forEach(b => { b.classList.toggle('on', b.dataset.tab === id); b.setAttribute('aria-selected', b.dataset.tab === id) })
+    if (id === 'contents') {
+      const flat = []
+      const walk = (items, depth) => { for (const it of items) { flat.push({ it, depth }); if (it.subitems?.length && depth < 3) walk(it.subitems, depth + 1) } }
+      walk(toc, 0)
+      const current = (me.pos?.toc || '').trim()
+      body.innerHTML = `<ol class="toc">${flat.map(({ it, depth }, i) =>
+        `<li><button data-i="${i}" style="--d:${depth}" class="${current && it.label?.trim() === current ? 'on' : ''}">${esc(it.label?.trim() || 'Untitled')}</button></li>`).join('')}</ol>`
+      $('.toc .on', body)?.scrollIntoView({ block: 'center' })
+      body.onclick = e => {
+        const b = e.target.closest('button[data-i]')
+        if (!b) return
+        const { it } = flat[+b.dataset.i]
+        s.close()
+        setTimeout(() => jump(me, () => me.ctrl?.goToToc(it)), 120)
+      }
+    } else if (id === 'marks') {
+      const draw = () => {
+        const here = nearMark(me)
+        body.innerHTML = `<button class="btn ghost full" data-add ${here ? 'disabled' : ''}>${icon('bookmark')} ${here ? 'This page is bookmarked' : 'Bookmark this page'}</button>
+          ${me.marks.length ? `<ul class="marks">${me.marks.map((m, i) => `<li><button class="mk" data-go="${i}"><b>${esc(m.label || Math.round(m.fraction * 100) + '%')}</b><small>${esc([m.toc, new Date(m.at).toLocaleDateString()].filter(Boolean).join(' · '))}</small></button>
+            <button class="ib" data-del="${i}" aria-label="Delete bookmark">${icon('trash_2')}</button></li>`).join('')}</ul>`
+          : '<p class="fine center">No bookmarks yet. Tap the bookmark at the top, or press B on a keyboard.</p>'}`
+      }
+      draw()
+      body.onclick = async e => {
+        if (e.target.closest('[data-add]')) { await addBookmark(me); draw(); return }
+        const del = e.target.closest('[data-del]')
+        if (del) { me.marks.splice(+del.dataset.del, 1); await saveMarks(me); draw(); return }
+        const go = e.target.closest('[data-go]')
+        if (go) { const m = me.marks[+go.dataset.go]; s.close(); setTimeout(() => jump(me, () => me.ctrl.goToPos(m)), 120) }
+      }
+    } else if (id === 'search') {
+      const st = me.find || (me.find = { q: '', hits: [], done: true, pct: 0 })
+      body.innerHTML = `<form class="search fsearch" role="search">${icon('search')}<input type="search" name="q" placeholder="Find words in this book" enterkeyhint="search" value="${esc(st.q)}" autocomplete="off"></form>
+        <p class="hits" aria-live="polite"></p><ol class="results"></ol>`
+      const input = $('input', body), list = $('.results', body), info = $('.hits', body)
+      const line = (h, i) => `<li><button data-h="${i}"><small>${esc(h.label || '')}</small><span>${hl(h)}</span></button></li>`
+      const status = () => {
+        info.textContent = st.q ? (st.done ? (st.hits.length ? `${st.hits.length}${st.hits.length >= 500 ? '+' : ''} found` : st.noText ? 'No text found. This looks like a scanned book.' : 'Nothing found') : `Searching… ${Math.round(st.pct * 100)}% · ${st.hits.length} found`) : ''
+      }
+      list.innerHTML = st.hits.map(line).join(''); status()
+      if (!st.q) setTimeout(() => input.focus(), 250)
+      $('form', body).onsubmit = async e => {
+        e.preventDefault()
+        const q = input.value.trim()
+        if (q.length < 2 || q === st.q && !st.done) return
+        st.abort?.abort()
+        me.ctrl.clearSearch?.()
+        const ac = new AbortController()
+        Object.assign(st, { q, hits: [], done: false, pct: 0, abort: ac, noText: false })
+        list.innerHTML = ''; status(); input.blur()
+        let pending = []
+        const flush = () => { if (pending.length) { list.insertAdjacentHTML('beforeend', pending.join('')); pending = [] } status() }
+        await me.ctrl.search(q, {
+          signal: ac.signal,
+          onHit: h => { st.hits.push(h); pending.push(line(h, st.hits.length - 1)); if (pending.length > 20) flush() },
+          onProgress: (f, noText) => { st.pct = f; st.noText = !!noText; flush() },
+        }).catch(err => console.warn(err))
+        if (st.abort === ac) { st.done = true; flush() }
+      }
+      body.onclick = e => {
+        const b = e.target.closest('[data-h]')
+        if (!b) return
+        const h = st.hits[+b.dataset.h]
+        s.close()
+        setTimeout(() => jump(me, () => me.ctrl.goToResult(h)), 120)
+      }
     }
   }
-  walk(toc, 0)
-  const current = me.pos?.toc || ''
-  const s = sheet(`<h2 class="sh-title">Contents</h2><ol class="toc">${flat.map(({ it, depth }, i) =>
-    `<li><button data-i="${i}" style="--d:${depth}" class="${it.label?.trim() === current.trim() && current ? 'on' : ''}">${esc(it.label?.trim() || 'Untitled')}</button></li>`).join('')}</ol>`,
-  { cls: 'tall' })
-  $('.toc .on', s.panel)?.scrollIntoView({ block: 'center' })
-  s.panel.addEventListener('click', e => {
-    const b = e.target.closest('button[data-i]')
-    if (!b) return
-    const { it } = flat[+b.dataset.i]
+  s.panel.addEventListener('click', e => { const t = e.target.closest('[data-tab]'); if (t) show(t.dataset.tab) })
+  show(tab)
+}
+
+// ---------- bookmarks ----------
+function nearMark(me) {
+  const p = me.pos
+  if (!p) return null
+  return me.marks.find(m => (me.ctrl?.kind === 'pdf' && m.page && m.page === p.page) || (m.cfi && m.cfi === p.cfi) || Math.abs((m.fraction || 0) - (p.fraction || 0)) < 0.002) || null
+}
+function markState() {
+  const me = cur
+  const on = !!(me && nearMark(me))
+  const b = $('#r-bm')
+  b.classList.toggle('on', on)
+  b.setAttribute('aria-pressed', on)
+  b.setAttribute('aria-label', on ? 'Remove bookmark' : 'Bookmark this page')
+}
+async function saveMarks(me) {
+  me.marks.sort((a, b) => (a.fraction || 0) - (b.fraction || 0))
+  await lib.setBookmarks(me.book.id, me.marks)
+  markState()
+  sync.soon(20_000)
+}
+async function addBookmark(me) {
+  const p = me.pos
+  if (!p || nearMark(me)) return
+  me.marks.push({ id: Date.now().toString(36), fraction: p.fraction || 0, cfi: p.cfi || '', page: p.page || 0, label: p.label || '', toc: p.toc || '', at: Date.now() })
+  await saveMarks(me)
+}
+async function toggleBookmark() {
+  const me = cur
+  if (!me?.pos) return
+  const m = nearMark(me)
+  if (m) { me.marks.splice(me.marks.indexOf(m), 1); await saveMarks(me); toast('Bookmark removed') }
+  else { await addBookmark(me); toast('Bookmarked', { action: 'See all', onAction: () => showNav('marks') }) }
+}
+
+// ---------- go to a page or a percentage ----------
+function showGoTo() {
+  const me = cur
+  if (!me?.ctrl || !me.pos) return
+  const pdf = me.ctrl.kind === 'pdf'
+  const max = pdf ? me.ctrl.total : 100
+  const now = pdf ? me.pos.page : Math.round((me.pos.fraction || 0) * 100)
+  const s = sheet(`<h2 class="sh-title">${pdf ? 'Go to page' : 'Go to a place'}</h2>
+    <form class="goto"><label class="field"><span>${pdf ? `Page (1 to ${max})` : 'Percent through the book (0 to 100)'}</span>
+    <input type="number" name="n" inputmode="numeric" min="${pdf ? 1 : 0}" max="${max}" value="${now}" required></label>
+    <button class="btn big">Go</button></form>`)
+  const inp = $('input', s.panel)
+  setTimeout(() => { inp.focus(); inp.select() }, 250)
+  $('form', s.panel).onsubmit = e => {
+    e.preventDefault()
+    const v = Math.max(pdf ? 1 : 0, Math.min(max, Math.round(Number(inp.value))))
+    if (!Number.isFinite(v)) return
     s.close()
-    setTimeout(() => me.ctrl?.goToToc(it), 120)
+    setTimeout(() => jump(me, () => pdf ? me.ctrl.goToPage(v) : me.ctrl.goToFraction(v / 100)), 120)
+  }
+}
+
+// ---------- keep the screen on while reading ----------
+let wake = null, lastActive = 0
+function activity() {
+  lastActive = Date.now()
+  if (cur && !wake) keepAwake()
+}
+async function keepAwake() {
+  if (!cur || !prefs.wake || wake || !('wakeLock' in navigator) || document.visibilityState !== 'visible') return
+  try {
+    wake = await navigator.wakeLock.request('screen')
+    wake.addEventListener('release', () => { wake = null })
+  } catch { wake = null }
+}
+function letSleep() { wake?.release().catch(() => {}); wake = null }
+
+// ---------- reading time ----------
+let unsaved = 0
+function tick() {
+  if (!cur || document.visibilityState !== 'visible') return
+  const idle = Date.now() - lastActive
+  const listening = tts.on && !tts.paused
+  if (idle < 180_000 || listening) unsaved += 15
+  if (wake && idle > 600_000 && !listening) letSleep() // no taps for 10 minutes: let the screen sleep
+  if (unsaved >= 60) flushTime()
+}
+function flushTime() {
+  if (!unsaved) return
+  const n = unsaved
+  unsaved = 0
+  lib.addReadingTime(n).catch(() => {})
+}
+
+// ---------- full screen ----------
+function toggleFull() {
+  if (!document.fullscreenEnabled) { toast('Full screen is not available here.'); return }
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
+  else document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {})
+}
+
+// ---------- read aloud ----------
+const tts = { on: false, paused: false, gen: null, item: null, token: 0, sleepAt: 0, sleepMin: 0, warned: false }
+const RATES = [0.8, 1, 1.2, 1.4, 1.7, 2]
+const SLEEP = [0, 15, 30, 45, 60]
+const langOf = (text, fallback) => /[\u0C00-\u0C7F]/.test(text) ? 'te-IN' : /[\u0900-\u097F]/.test(text) ? 'hi-IN' : /[\u0B80-\u0BFF]/.test(text) ? 'ta-IN' : /[\u0C80-\u0CFF]/.test(text) ? 'kn-IN' : (fallback || navigator.language || 'en-IN')
+function voiceFor(lang) {
+  const all = speechSynthesis.getVoices()
+  const want = lang.toLowerCase().replace('_', '-')
+  const base = want.split('-')[0]
+  return all.find(v => v.lang.toLowerCase().replace('_', '-') === want) || all.find(v => v.lang.toLowerCase().startsWith(base)) || null
+}
+function chunks(text) {
+  const out = []
+  let rest = text
+  while (rest.length > 220) {
+    let cut = -1
+    for (const re of [/[.!?।॥;:](?=\s)/g, /,(?=\s)/g, /\s/g]) {
+      let m, last = -1
+      re.lastIndex = 0
+      while ((m = re.exec(rest)) && m.index < 220) last = m.index + 1
+      if (last > 40) { cut = last; break }
+    }
+    if (cut < 0) cut = 220
+    out.push(rest.slice(0, cut).trim())
+    rest = rest.slice(cut)
+  }
+  if (rest.trim()) out.push(rest.trim())
+  return out
+}
+function say(text, lang, token) {
+  return new Promise(resolve => {
+    const parts = chunks(text)
+    const voice = voiceFor(lang)
+    if (!voice && !tts.warned && /^(te|hi|ta|kn)/.test(lang)) {
+      tts.warned = true
+      toast('No voice for this language is installed. On Android: Settings → Text-to-speech → install the language in Speech Services by Google.', { ms: 9000 })
+    }
+    let i = 0
+    const next = () => {
+      if (token !== tts.token) return resolve(false)
+      if (i >= parts.length) return resolve(true)
+      const u = new SpeechSynthesisUtterance(parts[i++])
+      u.lang = lang
+      if (voice) u.voice = voice
+      u.rate = prefs.rate || 1
+      u.onend = next
+      u.onerror = e => { if (e.error === 'interrupted' || e.error === 'canceled') resolve(false); else next() }
+      speechSynthesis.speak(u)
+    }
+    next()
   })
+}
+function ttsUI() {
+  const box = $('#tts-play').closest('.r-tts')
+  box.hidden = !tts.on
+  R().classList.toggle('speaking', tts.on)
+  $('#tts-play').classList.toggle('paused', tts.paused)
+  $('#tts-play').setAttribute('aria-label', tts.paused ? 'Resume' : 'Pause')
+  $('#tts-lbl').textContent = tts.paused ? 'Paused' : 'Reading aloud'
+  $('#tts-rate').textContent = (prefs.rate || 1) + '×'
+  $('#tts-sleep span').textContent = tts.sleepMin ? tts.sleepMin + ' min' : 'Off'
+  if ('mediaSession' in navigator) navigator.mediaSession.playbackState = !tts.on ? 'none' : tts.paused ? 'paused' : 'playing'
+}
+async function ttsStart() {
+  const me = cur
+  if (!me?.ctrl?.speakIter) return
+  if (!('speechSynthesis' in window)) { toast("This browser can't read aloud."); return }
+  ttsStop()
+  speechSynthesis.getVoices()
+  Object.assign(tts, { on: true, paused: false, gen: me.ctrl.speakIter(), item: null, me })
+  if ('mediaSession' in navigator) {
+    try {
+      navigator.mediaSession.metadata = new MediaMetadata({ title: me.book.title, artist: 'Pustakam' })
+      navigator.mediaSession.setActionHandler('play', ttsResume)
+      navigator.mediaSession.setActionHandler('pause', ttsPause)
+      navigator.mediaSession.setActionHandler('stop', ttsStop)
+    } catch {}
+  }
+  ttsUI()
+  keepAwake()
+  ttsLoop()
+}
+async function ttsLoop() {
+  const token = ++tts.token
+  const me = tts.me
+  const fallback = me.ctrl.lang?.() || ''
+  try {
+    while (tts.on && !tts.paused && token === tts.token && cur === me) {
+      if (!tts.item) {
+        const r = await tts.gen.next()
+        if (token !== tts.token) return
+        if (r.done) { ttsStop(); toast('Finished reading aloud.'); return }
+        tts.item = r.value
+      }
+      try { tts.item.start?.() } catch {}
+      const ok = await say(tts.item.text, langOf(tts.item.text, fallback), token)
+      if (!ok || token !== tts.token) return
+      tts.item = null
+      activity()
+      if (tts.sleepAt && Date.now() >= tts.sleepAt) { tts.sleepAt = 0; tts.sleepMin = 0; ttsPause(); toast('Sleep timer: stopped reading.'); return }
+    }
+  } catch (e) {
+    if (token === tts.token) { ttsStop(); toast(e.message || "Couldn't read this aloud.") }
+  }
+}
+function ttsPause() {
+  if (!tts.on) return
+  tts.paused = true
+  tts.token++
+  speechSynthesis.cancel()
+  ttsUI()
+}
+function ttsResume() {
+  if (!tts.on) return
+  tts.paused = false
+  ttsUI()
+  ttsLoop()
+}
+function ttsStop() {
+  if (!tts.on) return
+  tts.token++
+  speechSynthesis.cancel()
+  try { tts.gen?.return?.() } catch {}
+  try { tts.me?.ctrl?.stopSpeaking?.() } catch {}
+  Object.assign(tts, { on: false, paused: false, gen: null, item: null, sleepAt: 0, sleepMin: 0, me: null })
+  ttsUI()
+}
+function cycleRate() {
+  const i = RATES.indexOf(prefs.rate || 1)
+  prefs.rate = RATES[(i + 1) % RATES.length]
+  db.setSetting('readerPrefs', prefs)
+  ttsUI()
+  if (tts.on && !tts.paused) { tts.token++; speechSynthesis.cancel(); ttsLoop() } // apply now
+}
+function cycleSleep() {
+  const i = SLEEP.indexOf(tts.sleepMin)
+  tts.sleepMin = SLEEP[(i + 1) % SLEEP.length]
+  tts.sleepAt = tts.sleepMin ? Date.now() + tts.sleepMin * 60_000 : 0
+  ttsUI()
+  toast(tts.sleepMin ? `Reading will stop in ${tts.sleepMin} minutes.` : 'Sleep timer off.')
 }
 
 async function showSettings() {
@@ -284,6 +625,11 @@ async function showSettings() {
     ${k === 'ebook' && !me.ctrl.fixed ? `
       <div class="row-lbl">Layout</div>
       <div class="seg"><button data-flow="paginated" class="${prefs.flow !== 'scrolled' ? 'on' : ''}">Pages</button><button data-flow="scrolled" class="${prefs.flow === 'scrolled' ? 'on' : ''}">Scroll</button></div>` : ''}
+    <div class="row-lbl">Brightness <span class="hint">dims the page below your phone's lowest setting</span></div>
+    <div class="bright">${icon('sun_dim')}<input type="range" id="r-dim" min="0" max="70" step="5" value="${70 - (prefs.dim || 0)}" aria-label="Brightness">${icon('sun')}</div>
+    <label class="toggle"><span><b>Warm light</b><small>Less blue light for night reading</small></span><input type="checkbox" id="r-warm" ${prefs.warm ? 'checked' : ''}><i></i></label>
+    <label class="toggle"><span><b>Keep screen on</b><small>While you're reading. It sleeps after 10 minutes without a tap</small></span><input type="checkbox" id="r-wake" ${prefs.wake ? 'checked' : ''}><i></i></label>
+    ${document.fullscreenEnabled ? `<label class="toggle"><span><b>Full screen</b><small>Hide the status bar while reading</small></span><input type="checkbox" id="r-full" ${prefs.full ? 'checked' : ''}><i></i></label>` : ''}
     <label class="toggle"><span><b>Keep offline</b><small>Never removed to save space</small></span><input type="checkbox" id="r-pin" ${f?.pinned ? 'checked' : ''}><i></i></label>
     ${me.book.id.startsWith('local:') ? '' : `<a class="btn ghost full" href="${drive.driveUrl(me.book.id)}" target="_blank" rel="noopener">${icon('external_link')} Open in Google Drive</a>`}
   `)
@@ -311,6 +657,15 @@ async function showSettings() {
       me.ctrl.setPrefs?.(themePrefs()); savePrefs()
     }
   })
+  $('#r-dim', p).oninput = e => { prefs.dim = 70 - Number(e.target.value); applyTheme() }
+  $('#r-dim', p).onchange = savePrefs
+  $('#r-warm', p).onchange = e => { prefs.warm = e.target.checked; applyTheme(); savePrefs() }
+  $('#r-wake', p).onchange = e => { prefs.wake = e.target.checked; savePrefs(); if (prefs.wake) keepAwake(); else letSleep() }
+  const full = $('#r-full', p)
+  if (full) full.onchange = e => {
+    prefs.full = e.target.checked; savePrefs()
+    if (prefs.full !== !!document.fullscreenElement) toggleFull()
+  }
   const inv = $('#r-inv', p)
   if (inv) inv.onchange = e => { prefs.invert = e.target.checked; applyTheme(); savePrefs() }
   $('#r-pin', p).onchange = async e => {

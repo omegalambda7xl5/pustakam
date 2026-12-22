@@ -41,13 +41,13 @@ export const toneOf = id => TONES[hash(id || '') % TONES.length]
 
 // A book cover is a soft pastel card (Artefact's desk tones) with the title set
 // large, the format in a small pill, a reading-progress bar and an offline tick.
-export function cover(b, { progress = 0, offline = false, big = false } = {}) {
+export function cover(b, { progress = 0, offline = false, big = false, done = false } = {}) {
   const f = FORMATS[b.ext]
   const pct = Math.round(Math.max(0, Math.min(1, progress)) * 100)
   return `<div class="cover${big ? ' big' : ''}" data-fmt="${esc(b.ext)}" data-tone="${toneOf(b.id || b.name)}">
     <span class="ct">${esc(b.title || b.name)}</span>
     <span class="cf">${esc(f?.label || (b.ext || 'file').toUpperCase())}</span>
-    ${pct ? `<i class="pbar"><b style="width:${pct}%"></b></i>` : ''}
+    ${done ? `<i class="pbar done"><b style="width:100%"></b></i><span class="done-tick" title="Finished">${icon('check')}</span>` : pct ? `<i class="pbar"><b style="width:${pct}%"></b></i>` : ''}
     ${offline ? `<span class="badge" title="Available offline">${icon('check')}</span>` : ''}
   </div>`
 }

@@ -321,6 +321,65 @@ export async function open(stage, file, { saved, onRelocate, onTap }) {
     goTo(idx, 0)
   }
 
+
+  // ---- text of a page (for search and read-aloud). Scanned pages have none. ----
+  const textCache = new Map()
+  async function pageText(i) {
+    if (textCache.has(i)) return textCache.get(i)
+    const page = await doc.getPage(i + 1)
+    const tc = await page.getTextContent()
+    let out = ''
+    for (const it of tc.items) {
+      if (!('str' in it)) continue
+      out += it.str
+      if (it.hasEOL) out += '\n'
+      else if (it.str && !/\s$/.test(it.str)) out += ' '
+    }
+    out = out.replace(/[ \t]+/g, ' ').replace(/-\n(?=\p{Ll})/gu, '').trim()
+    if (textCache.size > 80) textCache.delete(textCache.keys().next().value)
+    textCache.set(i, out)
+    return out
+  }
+
+  async function search(q, { onHit, onProgress, signal } = {}) {
+    const needle = q.normalize('NFC').toLocaleLowerCase()
+    let hits = 0, empty = 0
+    for (let i = 0; i < n; i++) {
+      if (signal?.aborted || destroyed) return hits
+      const text = (await pageText(i)).replace(/\s+/g, ' ')
+      if (!text) empty++
+      const low = text.normalize('NFC').toLocaleLowerCase()
+      let at = low.indexOf(needle)
+      while (at >= 0 && hits < 500) {
+        hits++
+        onHit?.({ page: i + 1, label: `Page ${i + 1}`, fraction: i / n,
+          pre: text.slice(Math.max(0, at - 40), at), match: text.slice(at, at + needle.length), post: text.slice(at + needle.length, at + needle.length + 60) })
+        at = low.indexOf(needle, at + needle.length)
+      }
+      if (i % 4 === 0 || i === n - 1) onProgress?.((i + 1) / n, empty === i + 1)
+      if (i % 10 === 9) await new Promise(r => setTimeout(r))
+    }
+    return hits
+  }
+
+  // read aloud: page by page from where you are, turning pages as it goes
+  async function* speakIter() {
+    let i = anchor().i, blank = 0
+    for (; i < n; i++) {
+      const text = await pageText(i)
+      if (!text) {
+        if (++blank >= 3 && blank === i - anchor().i + 1) throw new Error("This PDF is scanned pictures of pages, so there's no text to read aloud.")
+        continue
+      }
+      blank = 0
+      const page = i
+      for (const para of text.split(/\n{2,}|(?<=[.!?।॥])\s*\n/)) {
+        const t = para.replace(/\s*\n\s*/g, ' ').trim()
+        if (t) yield { text: t, start: () => { if (anchor().i !== page) goTo(page, 0) } }
+      }
+    }
+  }
+
   return {
     kind: 'pdf',
     total: n,
@@ -328,6 +387,10 @@ export async function open(stage, file, { saved, onRelocate, onTap }) {
     goToToc,
     goToFraction: f => { const x = Math.max(0, Math.min(0.99999, f)) * n; goTo(Math.floor(x), x - Math.floor(x)) },
     goToPage: p => goTo(p - 1, 0),
+    goToPos: pos => { const x = Math.max(0, Math.min(0.99999, pos.fraction || 0)) * n; goTo(Math.floor(x), x - Math.floor(x)) },
+    goToResult: r => goTo(r.page - 1, 0),
+    search,
+    speakIter,
     next: () => scroll.scrollBy({ top: scroll.clientHeight * 0.88 }),
     prev: () => scroll.scrollBy({ top: -scroll.clientHeight * 0.88 }),
     zoomIn: () => setZoom(zoom * 1.25),

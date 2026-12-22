@@ -2,7 +2,7 @@
 // without internet. Your books are stored separately (IndexedDB), not here.
 // This file is generated; the version changes whenever any app file changes.
 
-const VERSION = 'b0cb2bbccd'
+const VERSION = '15b208bfd4'
 const APP_CACHE = 'pk-app-' + VERSION
 const RUNTIME = 'pk-runtime-v1'
 const FILES = [
@@ -19,6 +19,7 @@ const FILES = [
   "js/drive.js",
   "js/icons.js",
   "js/library.js",
+  "js/look.js",
   "js/reader.js",
   "js/readers/ebook.js",
   "js/readers/pdf.js",
@@ -26,6 +27,7 @@ const FILES = [
   "js/sync.js",
   "js/ui.js",
   "manifest.webmanifest",
+  "themes.css",
   "vendor/foliate/comic-book.js",
   "vendor/foliate/epub.js",
   "vendor/foliate/epubcfi.js",
@@ -119,8 +121,26 @@ async function networkFirst(req) {
   }
 }
 
+// A book shared to Pustakam from another app (Android's Share menu) arrives
+// here as a form post. Keep it for the page, then open the app.
 self.addEventListener('fetch', e => {
   const req = e.request
+  const url0 = new URL(req.url)
+  if (req.method === 'POST' && url0.origin === self.location.origin && url0.pathname.endsWith('/share-target')) {
+    e.respondWith((async () => {
+      try {
+        const form = await req.formData()
+        const file = form.getAll('book').find(f => f && typeof f === 'object' && f.size)
+        if (file) {
+          const c = await caches.open('pk-share')
+          await c.put('./shared-book', new Response(file, { headers: { 'x-name': encodeURIComponent(file.name || 'book'), 'content-type': file.type || 'application/octet-stream' } }))
+          return Response.redirect('./?shared=1', 303)
+        }
+      } catch (err) { /* fall through */ }
+      return Response.redirect('./?shared=0', 303)
+    })())
+    return
+  }
   if (req.method !== 'GET') return
   const url = new URL(req.url)
 

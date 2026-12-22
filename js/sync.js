@@ -21,10 +21,10 @@ export function soon(ms = 15_000) {
 
 const compact = p => ({
   t: p.t, f: Math.round((p.fraction || 0) * 10000) / 10000, pg: p.page || 0, n: p.total || 0,
-  c: p.cfi || '', nm: p.name, ti: p.title, x: p.ext, fo: p.folder || '', s: p.size || 0,
+  c: p.cfi || '', d: p.done || 0, nm: p.name, ti: p.title, x: p.ext, fo: p.folder || '', s: p.size || 0,
 })
 const expand = (id, r) => ({
-  id, t: r.t, fraction: r.f, page: r.pg, total: r.n, cfi: r.c,
+  id, t: r.t, fraction: r.f, page: r.pg, total: r.n, cfi: r.c, done: r.d || 0,
   name: r.nm, title: r.ti, ext: r.x, folder: r.fo, size: r.s,
 })
 
@@ -88,6 +88,36 @@ export function syncNow({ keepalive = false } = {}) {
         libsChanged = true
       } else if (pinsAt > (remote.pinsAt || 0)) push = true
 
+      // bookmarks: newest list wins, per book
+      const bmLocal = await db.getSetting('bookmarks', {})
+      const bmRemote = remote.bookmarks || {}
+      const bmMerged = { ...bmRemote }
+      let bmChanged = false
+      for (const [id, b] of Object.entries(bmLocal)) {
+        if (!bmRemote[id] || (b.t || 0) > (bmRemote[id].t || 0)) { bmMerged[id] = b; push = true }
+      }
+      for (const [id, b] of Object.entries(bmRemote)) {
+        if (!bmLocal[id] || (b.t || 0) > (bmLocal[id].t || 0)) { bmLocal[id] = b; bmChanged = true }
+      }
+      if (bmChanged) await db.setSetting('bookmarks', bmLocal)
+
+      // reading time: each device owns its own numbers; keep the larger count for each day
+      const stLocal = await db.getSetting('readStats', {})
+      const stRemote = remote.readStats || {}
+      let stChanged = false
+      for (const [dev, days] of Object.entries(stRemote)) {
+        const mine = stLocal[dev] || (stLocal[dev] = {})
+        for (const [k, v] of Object.entries(days)) if ((mine[k] || 0) < v) { mine[k] = v; stChanged = true }
+      }
+      for (const [dev, days] of Object.entries(stLocal)) {
+        const theirs = stRemote[dev] || {}
+        for (const [k, v] of Object.entries(days)) if ((theirs[k] || 0) < v) push = true
+      }
+      if (stChanged) await db.setSetting('readStats', stLocal)
+      // keep about a year of daily totals
+      const cutoff = new Date(Date.now() - 400 * 86400e3).toISOString().slice(0, 10)
+      for (const days of Object.values(stLocal)) for (const k of Object.keys(days)) if (k < cutoff) delete days[k]
+
       if (push) {
         const libs = await db.getSetting('libraries', [])
         const out = {
@@ -96,6 +126,8 @@ export function syncNow({ keepalive = false } = {}) {
           libsAt: Math.max(libsAt, remote.libsAt || 0),
           pins: await db.getSetting('pins', []),
           pinsAt: Math.max(pinsAt, remote.pinsAt || 0),
+          bookmarks: bmMerged,
+          readStats: stLocal,
         }
         fileId = await drive.appWrite(fileId, NAME, out, { keepalive })
         await db.put('kv', fileId, 'syncFileId')
@@ -104,7 +136,7 @@ export function syncNow({ keepalive = false } = {}) {
       status.state = 'ok'
       status.error = ''
       await db.setSetting('lastSync', status.last)
-      emit({ pulled: toLocal.length, libsChanged })
+      emit({ pulled: toLocal.length + (bmChanged || stChanged ? 1 : 0), libsChanged })
       return true
     } catch (e) {
       status.state = 'error'

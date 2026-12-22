@@ -74,6 +74,15 @@ Do this once, in GitHub, so every device gets it automatically:
 - **Before a trip:** long-press a book → **Keep offline**, or open a folder in the Drive tab → **Keep offline** to save every book in it.
 - **Book menu:** long-press a cover (or tap ⋮ in a list) for Keep offline, Remove from this device, Start from the beginning, and Open in Google Drive.
 - **While reading:** tap the middle of the page to show the bars. The **Aa** button changes page colour (Day, Sepia, Night or Auto) and text size, or zoom for PDFs. The list button opens the table of contents. In PDFs, pinch or double-tap to zoom. In EPUB and other ebooks, swipe or tap the left or right edge to turn pages.
+- **Change the look:** Settings → **Look** has 12 styles (Liquid Glass, Material 3 Expressive, Aurora, Claymorphism, Neumorphism, Wooden shelf, Bento, Neubrutalism, Editorial, Data-dense, Chrome and AMOLED black). Tap one and the whole app changes at once. Each device keeps its own choice.
+- **Bookmarks:** tap the bookmark at the top of the page. See them all with the contents button (next to it), on the **Bookmarks** tab. They sync between your devices.
+- **Search inside a book:** contents button → **Search**. Works in PDFs that have real text (not scanned pages), EPUBs and text books.
+- **Go to a page:** tap the page number at the bottom left. After any jump, the message at the bottom has **Go back** to return to where you were.
+- **Read aloud:** tap the headphones at the bottom. Pause, change the speed or set a sleep timer (15 to 60 minutes) from the small player. For Telugu, install the Telugu voice on your phone: Settings → Text-to-speech → Speech Services by Google → Install voice data.
+- **Night reading:** **Aa** has Brightness (dims below your phone's lowest setting), Warm light, Keep screen on and Full screen.
+- **Finished books:** reaching the last page marks a book finished (green tick). Long-press a cover to mark or unmark it. Sort by **Last read** to see what you read most recently. Home shows your reading time today and your streak.
+- **Open files from outside:** on the laptop, drag a book onto Pustakam, or right-click a file → Open with → Pustakam (after installing it). On Android, share a PDF or EPUB from WhatsApp or Files to Pustakam.
+- **Laptop keys:** arrows, Space or Page Up/Down turn pages, **B** bookmarks, **F** full screen, **/** searches, **Esc** goes back.
 - **Phone storage:** the **Offline** tab shows what's saved and how much space it uses. Change the limit in **Settings**.
 - **New books added to Drive:** Settings → **Scan all again**.
 - **"Reconnect Drive" button:** without a server, Google signs the app out every hour. Tap the button when it appears (a Google window flashes for a second). Downloaded books never need this.

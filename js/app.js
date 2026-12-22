@@ -1,5 +1,6 @@
 // Pustakam: the library screens (Library, Drive, Offline, Settings).
 
+import { looksHTML, applyLook, currentLook, syncThemeColor, STYLES } from './look.js'
 import { APP_VERSION } from '../config.js'
 import * as db from './db.js'
 import * as drive from './drive.js'
@@ -27,7 +28,31 @@ const remember = b => { known.set(b.id, b); return b }
 const progressMap = new Map()
 
 // ---------------------------------------------------------------- boot
+// Books opened with "Open with Pustakam" (PC) or shared to it (Android)
+function takeIncomingFiles() {
+  if ('launchQueue' in window) {
+    window.launchQueue.setConsumer(async params => {
+      const h = params.files?.[0]
+      if (!h) return
+      try { openLocal(await h.getFile()) } catch (e) { toast(e.message) }
+    })
+  }
+  const q = new URLSearchParams(location.search)
+  if (!q.has('shared')) return
+  history.replaceState(history.state, '', location.pathname)
+  if (q.get('shared') === '0') { toast("That share didn't include a book file."); return }
+  caches.open('pk-share').then(async c => {
+    const r = await c.match('./shared-book')
+    if (!r) return
+    const blob = await r.blob()
+    const name = decodeURIComponent(r.headers.get('x-name') || 'book')
+    await c.delete('./shared-book')
+    openLocal(new File([blob], name, { type: blob.type }))
+  }).catch(e => toast(e.message))
+}
+
 async function boot() {
+  syncThemeColor()
   registerSW()
   initReaderUI()
   bindChrome()
@@ -37,6 +62,7 @@ async function boot() {
   S.layout = await db.getSetting('layout', 'grid')
   render()
   updateStatus()
+  takeIncomingFiles()
   if (drive.hasClientId() && navigator.onLine) startGoogle()
   addEventListener('online', () => { updateStatus(); if (drive.hasClientId()) startGoogle() })
   addEventListener('offline', updateStatus)
@@ -50,7 +76,11 @@ async function boot() {
     else refreshBadges()
   })
   lib.events.addEventListener('progress', loadProgressMap)
-  document.addEventListener('reader-closed', () => { if (S.tab === 'home') renderContinue() })
+  document.addEventListener('reader-closed', () => setTimeout(async () => {
+    await loadProgressMap()
+    refreshBadges()
+    if (S.tab === 'home') renderContinue()
+  }, 400))
 }
 
 async function loadProgressMap() {
@@ -86,6 +116,23 @@ function bindChrome() {
     if (b) go(b.dataset.tab)
   })
   $('#btn-local').onclick = () => $('#local-file').click()
+  // drop a book file anywhere on the window (laptop) to read it
+  let dragN = 0, hint = null
+  const isFiles = e => [...(e.dataTransfer?.types || [])].includes('Files')
+  addEventListener('dragenter', e => {
+    if (!isFiles(e)) return
+    e.preventDefault()
+    if (dragN++ === 0) { hint = document.createElement('div'); hint.className = 'drop-hint'; hint.textContent = 'Drop a book to read it'; document.body.append(hint) }
+  })
+  addEventListener('dragover', e => { if (isFiles(e)) e.preventDefault() })
+  addEventListener('dragleave', () => { if (--dragN <= 0) { dragN = 0; hint?.remove(); hint = null } })
+  addEventListener('drop', e => {
+    if (!isFiles(e)) return
+    e.preventDefault()
+    dragN = 0; hint?.remove(); hint = null
+    const f = e.dataTransfer.files?.[0]
+    if (f) openLocal(f)
+  })
   $('#local-file').onchange = e => {
     const f = e.target.files?.[0]
     if (f) openLocal(f)
@@ -153,6 +200,8 @@ function onViewClick(e) {
   const t = e.target
   const lay = t.closest('[data-layout]')
   if (lay) { setLayout(lay.dataset.layout); return }
+  const look = t.closest('[data-look]')
+  if (look) { setLook(look.dataset.look); return }
   const pin = t.closest('[data-pin]')
   if (pin) { openPin({ id: pin.dataset.pin, name: pin.dataset.name }, S.tab); return }
   const more = t.closest('[data-more]')
@@ -169,6 +218,15 @@ function onViewClick(e) {
   if (chip) { S.libFilter = chip.dataset.lib; renderShelf(); return }
   const sort = t.closest('[data-sort]')
   if (sort) { S.sort = sort.dataset.sort; renderShelf(); return }
+}
+
+function setLook(id) {
+  if (id === currentLook()) return
+  withTransition(() => {
+    applyLook(id)
+    $$('[data-look]').forEach(b => b.setAttribute('aria-checked', b.dataset.look === id))
+  }, 'fade')
+  toast(STYLES.find(s => s.id === id).name)
 }
 
 async function setLayout(id) {
@@ -506,7 +564,7 @@ async function renderHome() {
     <section class="hero">
       <p class="hi">${esc(greeting())}</p>
       <h1>Your library</h1>
-      <p class="sum">${n ? `${num(n)} books${off ? `, ${num(off)} on this device` : ''}` : 'Empty so far'}</p>
+      <p class="sum">${n ? `${num(n)} books${off ? `, ${num(off)} on this device` : ''}` : 'Empty so far'}<span id="readtime"></span></p>
       <label class="search">${icon('search')}<input id="q" type="search" enterkeyhint="search" placeholder="${n ? 'Search titles' : 'Search your books'}" value="${esc(S.q)}" autocomplete="off" spellcheck="false"><button class="ib clear" id="q-clear" aria-label="Clear search" ${S.q ? '' : 'hidden'}>${icon('x')}</button></label>
     </section>
     <div id="scan-slot">${scanHTML()}</div>
@@ -534,16 +592,29 @@ async function renderHome() {
   if (S.q) renderResults()
 }
 
+const dur = sec => sec < 3600 ? `${Math.max(1, Math.round(sec / 60))} min` : `${Math.floor(sec / 3600)} h ${Math.round(sec % 3600 / 60)} min`
+async function renderReadTime() {
+  const el = $('#readtime')
+  if (!el) return
+  const r = await lib.readingSummary()
+  const bits = []
+  if (r.today >= 60) bits.push(`read ${dur(r.today)} today`)
+  else if (r.week >= 60) bits.push(`${dur(r.week)} this week`)
+  if (r.streak >= 2) bits.push(`<span class="streak">${icon('flame')} ${r.streak}-day streak</span>`)
+  el.innerHTML = bits.length ? ' · ' + bits.join(' · ') : ''
+}
+
 async function renderContinue() {
+  renderReadTime()
   const el = $('#continue')
   if (!el) return
-  const rec = (await lib.recent(14)).filter(p => p.fraction < 0.995 || Date.now() - p.t < 86400e3 * 3)
+  const rec = (await lib.recent(20)).filter(p => (p.fraction > 0 || p.page > 0) && (!p.done || Date.now() - p.done < 86400e3 * 2)).slice(0, 14)
   if (!rec.length) { el.innerHTML = ''; return }
   el.innerHTML = `<h2 class="sec">Continue reading</h2>
     <div class="hscroll">${rec.map(p => {
       const b = remember(lib.bookById(p.id) ? { ...lib.bookById(p.id) } : { id: p.id, name: p.name, title: p.title, ext: p.ext, folder: p.folder, size: p.size })
       return `<div class="book cont" data-book="${esc(b.id)}" tabindex="0" role="button" aria-label="${esc(b.title)}">
-        ${cover(b, { progress: p.fraction, offline: lib.offline.has(b.id) })}
+        ${cover(b, { progress: p.fraction, offline: lib.offline.has(b.id), done: !!p.done })}
         <div class="bmeta"><b>${Math.round(p.fraction * 100)}%</b>${p.total && p.ext === 'pdf' ? ` · page ${num(p.page)} of ${num(p.total)}` : ''}<br><span>${esc(ago(p.t))}</span></div>
       </div>`
     }).join('')}</div>`
@@ -554,6 +625,7 @@ function shelfList() {
   if (S.folderFilter) list = lib.booksUnder(S.folderFilter.id)
   else if (S.libFilter) list = list.filter(b => b.libId === S.libFilter)
   if (S.sort === 'recent') list = [...list].sort((a, b) => (b.modified || '').localeCompare(a.modified || ''))
+  else if (S.sort === 'read') list = [...list].sort((a, b) => (progressMap.get(b.id)?.t || 0) - (progressMap.get(a.id)?.t || 0))
   return list
 }
 
@@ -577,7 +649,7 @@ function renderShelf() {
               <button class="chipx" data-act="folder-in-drive">${icon('folder_open')} Open in Drive tab</button>`
     : S.libs.length > 1 ? `<div class="chips"><button data-lib="" class="${!S.libFilter ? 'on' : ''}">All <span>${num(total)}</span></button>${S.libs.map(l =>
       `<button data-lib="${esc(l.id)}" class="${S.libFilter === l.id ? 'on' : ''}">${esc(l.name)} <span>${num(l.count)}</span></button>`).join('')}</div>` : '<span></span>'}
-      <div class="seg sm" role="group" aria-label="Sort"><button data-sort="title" class="${S.sort === 'title' ? 'on' : ''}">A–Z</button><button data-sort="recent" class="${S.sort === 'recent' ? 'on' : ''}">Newest</button></div>
+      <div class="seg sm" role="group" aria-label="Sort"><button data-sort="title" class="${S.sort === 'title' ? 'on' : ''}">A–Z</button><button data-sort="recent" class="${S.sort === 'recent' ? 'on' : ''}">Newest</button><button data-sort="read" class="${S.sort === 'read' ? 'on' : ''}">Last read</button></div>
     </div>
     ${oldScan ? `<p class="hits">${icon('refresh_cw')} Books in this folder's subfolders appear after you scan again. <button class="linkbtn" data-act="rescan-all">Scan now</button></p>` : ''}
     ${!list.length ? `<div class="empty">${unscanned.length && !ff
@@ -608,7 +680,7 @@ function bookTile(b) {
       ? `<div class="bmeta big"><b>${esc(b.title)}</b><span>${esc(f?.label || b.ext.toUpperCase())}${b.size ? ', ' + bytes(b.size) : ''}${p ? `, ${Math.round(p.fraction * 100)}% read` : ''}</span></div>`
       : `<div class="bmeta"><span>${esc(b.folder || '')}</span></div>`
   return `<div class="book" data-book="${esc(b.id)}" tabindex="0" role="button" aria-label="${esc(b.title)}">
-    ${cover(b, { progress: p?.fraction || 0, offline: lib.offline.has(b.id) })}${meta}
+    ${cover(b, { progress: p?.fraction || 0, offline: lib.offline.has(b.id), done: !!p?.done })}${meta}
   </div>`
 }
 
@@ -644,6 +716,14 @@ function refreshBadges() {
     const on = lib.offline.has(el.dataset.book)
     const c = el.querySelector('.cover')
     if (!c) return
+    // reading progress and the finished tick
+    const p = progressMap.get(el.dataset.book)
+    if (!el.classList.contains('row')) {
+      const done = !!p?.done, pct = Math.round((p?.fraction || 0) * 100)
+      c.querySelector('.pbar')?.remove(); c.querySelector('.done-tick')?.remove()
+      if (done) c.insertAdjacentHTML('beforeend', `<i class="pbar done"><b style="width:100%"></b></i><span class="done-tick" title="Finished">${icon('check')}</span>`)
+      else if (pct) c.insertAdjacentHTML('beforeend', `<i class="pbar"><b style="width:${pct}%"></b></i>`)
+    }
     const badge = c.querySelector('.badge')
     if (on && !badge) c.insertAdjacentHTML('beforeend', `<span class="badge" title="Available offline">${icon('check')}</span>`)
     if (!on && badge) badge.remove()
@@ -814,6 +894,7 @@ async function bookSheet(b, anchor) {
           downloadBooks([b], { pinned: true, auth })
         } }),
       f && { label: `Remove from this device (${bytes(f.size)})`, icon: 'trash_2', danger: true, onClick: () => lib.removeFile(b.id).then(() => toast('Removed from this device')) },
+      !viaDrive && { label: p?.done ? 'Mark as not finished' : 'Mark as finished', icon: p?.done ? 'square' : 'circle_check', onClick: () => lib.setFinished(b, !p?.done).then(loadProgressMap).then(() => { render(); sync.soon(15_000); toast(p?.done ? 'Marked as not finished' : 'Marked as finished') }) },
       p && { label: 'Start from the beginning', icon: 'refresh_cw', onClick: () => lib.forgetProgress(b.id).then(() => render()) },
       !local && { label: 'Open in Google Drive', icon: 'external_link', href: drive.driveUrl(b.id) },
     ],
@@ -909,6 +990,11 @@ async function renderSettings() {
   const lim = [256, 512, 1024, 2048, 5120, 10240]
   v.innerHTML = `
     <div class="bhead"><h1>Settings</h1></div>
+    <section class="group">
+      <h2 class="sec">Look</h2>
+      ${looksHTML()}
+      <p class="fine">Saved on this device. Books open in the reader's own day, sepia or night colours.</p>
+    </section>
     <section class="group">
       <h2 class="sec">Google account</h2>
       <div class="item"><span><b>${drive.isAuthorized() || email ? esc(email || 'Connected') : 'Not connected'}</b><small>${drive.isAuthorized() ? 'Connected now' : drive.wasConnected() ? 'Session ended, reconnect when you need Drive' : 'Connect to read books from Drive'}</small></span>
