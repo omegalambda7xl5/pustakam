@@ -1,3 +1,5 @@
+<img src="icons/gate-512.png" width="168" alt="The Kakatiya Kala Thoranam of Warangal with the Thousand Pillar Temple's Nandi inside it">
+
 # Pustakam
 
 A reading app for the books in your Google Drive. It runs in Chrome on your Android phone and on your PC, installs with its own icon, and works offline for any book you have opened or marked **Keep offline**.
@@ -91,6 +93,8 @@ Do this once, in GitHub, so every device gets it automatically:
 
 **Notes tab.** All highlights, notes and saved words from every book, a short daily review of what you marked, and a button that saves everything as a Word file.
 
+**Icon and opening.** The icon is the Kakatiya Kala Thoranam from Warangal Fort with the Nandi of the Thousand Pillar Temple sitting in it, painted the way Cheriyal scrolls are: red ground, flat colours, dark brush outlines. The Nandi's horns and ear, broken on the real one, are whole here. Two bathukammas stand beside the pillars, a palapitta flies through, and the ground is a Pochampally saree border. When the app starts, the gate opens into your library. It takes about a second and a half, or under a second if you were in the app within the last half hour. Tap to skip it, or switch it off under **Settings, Opening gate**.
+
 **Looks.** Settings has 16. Four were drawn for this app and change as you read:
 
 - *Muggu*: every book has its own muggu, and the line is drawn as far as you have read. It is filled with colour when you finish. The one at the top is today's, and it is done when you reach your daily goal.
@@ -125,6 +129,7 @@ A PIN keeps people out of the app on your phone. It does not encrypt the files o
 | Sign-in window doesn't open | Allow pop-ups for the site in Chrome's site settings. |
 | A book won't open offline | It was never downloaded on this device. Open it once while online, or use **Keep offline**. |
 | A PDF opens slowly | If Google refuses to send a file in parts, the app downloads the whole file first. After that it opens from the phone. |
+| The home-screen icon is still the old one | Chrome looks for a new icon about once a day when you open the app, and changes it later, while the phone is charging on Wi-Fi. It may ask you to accept it. To do it sooner, type `chrome://webapks` in Chrome's address bar, find Pustakam, tap **Update**, and close the app. |
 | No Telugu voice | Install Telugu under Speech Services by Google on the phone, then reopen the app. |
 | "Reading scanned pages" is slow | It is your phone doing the work. Leave the screen on, or let it finish a few pages at a time; it keeps what it has read. |
 
@@ -134,7 +139,7 @@ Once the site is live, go to **pwabuilder.com**, enter your app's address and ch
 
 ## Changing the code
 
-`source.zip` in this folder has the readable source. Unzip it into a new folder next to `packs`, open that folder in a terminal, and run `npm install`, then `npm run build`. The finished site is written to `dist`.
+`source.zip` in this folder has the readable source. Unzip it into a new folder next to `packs`, open that folder in a terminal, and run `npm install`, then `npm run build`. The finished site is written to `dist`. The icon and the opening are painted by the scripts in `build/icon` (`python3 export.py ../../src/icons`; it needs Pillow and `rsvg-convert`).
 
 ---
 
