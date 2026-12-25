@@ -95,6 +95,8 @@ Do this once, in GitHub, so every device gets it automatically:
 
 **Icon and opening.** The icon is the Kakatiya Kala Thoranam from Warangal Fort with the Nandi of the Thousand Pillar Temple sitting in it, painted the way Cheriyal scrolls are: red ground, flat colours, dark brush outlines. The Nandi's horns and ear, broken on the real one, are whole here. Two bathukammas stand beside the pillars, a palapitta flies through, and the ground is a Pochampally saree border. When the app starts, the gate opens into your library. It takes about a second and a half, or under a second if you were in the app within the last half hour. Tap to skip it, or switch it off under **Settings, Opening gate**.
 
+**The border.** An open book stands inside the same gate: the beam with its swans and lotus buds across the top, pillars down the sides, and a Nandi in each lower corner with the page number between them. Tap the right Nandi to go on and the left one to go back. Swipes that start on the border move the page as usual. On a wide screen you see the whole monument, with both pillars and the curved brackets. On dark pages the gold dims and the Nandis turn grey. To read without it, tap **Display** and switch off **Kakatiya border**.
+
 **Looks.** Settings has 16. Four were drawn for this app and change as you read:
 
 - *Muggu*: every book has its own muggu, and the line is drawn as far as you have read. It is filled with colour when you finish. The one at the top is today's, and it is done when you reach your daily goal.
