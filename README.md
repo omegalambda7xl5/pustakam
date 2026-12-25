@@ -3,9 +3,11 @@
 A reading app for the books in your Google Drive. It runs in Chrome on your Android phone and on your PC, installs with its own icon, and works offline for any book you have opened or marked **Keep offline**.
 
 - Reads PDF, EPUB, MOBI, AZW, AZW3, FB2, CBZ, TXT and DOCX. DJVU, CBR, DOC and RTF files show up in the list and open in Google Drive.
-- Scans the Drive folders you choose (subfolders included), so all your books can be searched by title, even offline.
-- Downloads only the book you open. Recently opened books are kept up to a storage limit you choose (512 MB to start); books you mark **Keep offline** are never removed.
-- Remembers your page and syncs it between your phone and PC through a small private file in your own Drive.
+- Reads any of them aloud, scanned Telugu pages included, and marks the sentence it is on.
+- Reads a book for you and gives the main points, chapter notes, topics, people, dates, meanings and a quiz. This happens on your phone. No page of any book is sent to anyone.
+- Finds your books by title in Telugu or in English letters (`mahaprasthanam` finds మహాప్రస్థానం), even offline.
+- Opens big PDFs while they are still downloading, and saves them for next time.
+- Keeps your page, highlights, notes, shelves and goals the same on your phone and PC through one small hidden file in your own Drive.
 - Has no server. Your phone talks to Google directly, and the app can only *read* your Drive. It can't change or delete anything.
 
 Setup takes about 15 minutes and you only do it once: put the app on GitHub Pages (free hosting), and create a Google "Client ID" so the app is allowed to read your Drive.
@@ -70,26 +72,49 @@ Do this once, in GitHub, so every device gets it automatically:
 
 ## Everyday use
 
-- **Open a book:** tap it. The first time, it downloads (only that book). After that it opens instantly, even offline.
-- **Before a trip:** long-press a book → **Keep offline**, or open a folder in the Drive tab → **Keep offline** to save every book in it.
-- **Book menu:** long-press a cover (or tap ⋮ in a list) for Keep offline, Remove from this device, Start from the beginning, and Open in Google Drive.
-- **While reading:** tap the middle of the page to show the bars. The **Aa** button changes page colour (Day, Sepia, Night or Auto) and text size, or zoom for PDFs. The list button opens the table of contents. In PDFs, pinch or double-tap to zoom. In EPUB and other ebooks, swipe or tap the left or right edge to turn pages.
-- **Change the look:** Settings → **Look** has 12 styles (Liquid Glass, Material 3 Expressive, Aurora, Claymorphism, Neumorphism, Wooden shelf, Bento, Neubrutalism, Editorial, Data-dense, Chrome and AMOLED black). Tap one and the whole app changes at once. Each device keeps its own choice.
-- **Bookmarks:** tap the bookmark at the top of the page. See them all with the contents button (next to it), on the **Bookmarks** tab. They sync between your devices.
-- **Search inside a book:** contents button → **Search**. Works in PDFs that have real text (not scanned pages), EPUBs and text books.
-- **Go to a page:** tap the page number at the bottom left. After any jump, the message at the bottom has **Go back** to return to where you were.
-- **Read aloud:** tap the headphones at the bottom. Pause, change the speed or set a sleep timer (15 to 60 minutes) from the small player. For Telugu, install the Telugu voice on your phone: Settings → Text-to-speech → Speech Services by Google → Install voice data.
-- **Night reading:** **Aa** has Brightness (dims below your phone's lowest setting), Warm light, Keep screen on and Full screen.
-- **Finished books:** reaching the last page marks a book finished (green tick). Long-press a cover to mark or unmark it. Sort by **Last read** to see what you read most recently. Home shows your reading time today and your streak.
-- **Open files from outside:** on the laptop, drag a book onto Pustakam, or right-click a file → Open with → Pustakam (after installing it). On Android, share a PDF or EPUB from WhatsApp or Files to Pustakam.
-- **Laptop keys:** arrows, Space or Page Up/Down turn pages, **B** bookmarks, **F** full screen, **/** searches, **Esc** goes back.
-- **Phone storage:** the **Offline** tab shows what's saved and how much space it uses. Change the limit in **Settings**.
-- **New books added to Drive:** Settings → **Scan all again**.
-- **"Reconnect Drive" button:** without a server, Google signs the app out every hour. Tap the button when it appears (a Google window flashes for a second). Downloaded books never need this.
+**Library**
+
+- Tap a book to open it. Long-press it for Read, Listen, Summary, Shelf, Keep offline, Mark as finished and Open in Google Drive.
+- Before a trip: long-press a book and choose **Keep offline**, or open a folder in the Drive tab and keep all of it. The Offline tab shows what is saved, and has one button that downloads the dictionary and the scanned-page reader.
+- **Filter** narrows the list by unread, Telugu, PDF, already on this device, or possible copies. The shuffle button picks a book for you.
+- New books you add to those folders in Drive appear by themselves the next time you open the app.
+
+**Reading** (tap the middle of the page to show the buttons)
+
+- **Contents** has chapters, bookmarks, notes and small pictures of every page. If a PDF has no chapter list, the app looks for the headings and makes one.
+- **Search** finds words inside the book. A scanned book can be searched once its pages have been read (see Summary).
+- **Listen** reads aloud from the top of the page. Pause, skip a sentence or a chapter, change speed and voice, set a sleep timer. Page numbers and running heads are left out. For Telugu, install the voice once on your phone: Settings, Text-to-speech, Speech Services by Google, Install voice data, Telugu.
+- **Summary** has five tabs: Summary, Chapters, Topics, Ask and Quiz. Every point has a page number you can tap. On scanned books it first reads the words from the pictures, which takes a few seconds a page; you can choose a quick look or the whole book, and keep using the phone while it works.
+- **Display** changes page colour, brightness, warm light, fonts, spacing, margins, scrolling or swiping, and plain text for small screens. Each book remembers its own settings.
+- Long-press a word, drag, and pick a colour to highlight it. The same bar has Note, Meaning, Translate, Listen, Copy and Find.
+- The menu at the top right has speed reading, auto-scroll, a reading ruler, full screen and rotation lock.
+
+**Notes tab.** All highlights, notes and saved words from every book, a short daily review of what you marked, and a button that saves everything as a Word file.
+
+**Looks.** Settings has 16. Four were drawn for this app and change as you read:
+
+- *Muggu*: every book has its own muggu, and the line is drawn as far as you have read. It is filled with colour when you finish. The one at the top is today's, and it is done when you reach your daily goal.
+- *Full tank*: books stand in water as deep as you have read them. The gauge at the top is today's reading.
+- *Station*: a station name board in three scripts, books as enamel plates with the line you have travelled, and the list as a departures board.
+- *Palm leaf*: a tied manuscript. Ink fills each title from the left as you read.
+
+**On a laptop.** Drag a book onto the window, or right-click a file and open it with Pustakam. Arrows, Space and Page Up/Down turn pages, **B** bookmarks, **F** is full screen, **/** searches, **?** lists all keys, **Esc** goes back.
+
+**"Reconnect Drive".** Without a server, Google signs the app out every hour. Tap the button when it appears; a Google window flashes for a second. Books on your device never need this.
+
+## Privacy
+
+Your browser is told which addresses this app may contact, and it refuses all others: this site, Google sign-in and Google Drive. That holds even for a book with hidden code inside it. Settings, **Privacy** shows every request made since you opened the app.
+
+Books, recognised text, summaries and notes stay in the browser on your device. Only your reading places, bookmarks, notes, shelves and goals go to a hidden file in your own Drive, and you can switch that off. Camera, microphone, location, USB and motion sensors are switched off inside the app. You can add a PIN or your fingerprint.
+
+A PIN keeps people out of the app on your phone. It does not encrypt the files on the phone's storage.
 
 ## Updating the app
 
-Upload the new files over the old ones in your GitHub repository (Add file → Upload files). The next time the app is opened online it shows **A new version is ready → Update**.
+1. Unzip the new version on your PC and open the `pustakam` folder inside it.
+2. In your GitHub repository: **Add file → Upload files**. Select everything inside the folder (Ctrl+A), drag it in, wait for the list to finish, then **Commit changes**.
+3. After a minute or two, open the app while online. It says **A new version is ready**. Tap **Update**. Your library, pages, notes and downloads stay.
 
 ## If something goes wrong
 
@@ -99,12 +124,18 @@ Upload the new files over the old ones in your GitHub repository (Add file → U
 | `Access blocked` or `access_denied` | Add your Gmail under **Audience → Test users** in Google Cloud. |
 | Sign-in window doesn't open | Allow pop-ups for the site in Chrome's site settings. |
 | A book won't open offline | It was never downloaded on this device. Open it once while online, or use **Keep offline**. |
-| A PDF opens slowly | Very large scanned PDFs (hundreds of MB) take a while to download the first time. After that they open from the phone. |
+| A PDF opens slowly | If Google refuses to send a file in parts, the app downloads the whole file first. After that it opens from the phone. |
+| No Telugu voice | Install Telugu under Speech Services by Google on the phone, then reopen the app. |
+| "Reading scanned pages" is slow | It is your phone doing the work. Leave the screen on, or let it finish a few pages at a time; it keeps what it has read. |
 
 ## Want a real .apk file?
 
 Once the site is live, go to **pwabuilder.com**, enter your app's address and choose **Android**. It wraps the same app into an installable Android package. You don't need this for normal use: the installed web app already works like an app.
 
+## Changing the code
+
+`source.zip` in this folder has the readable source. Unzip it into a new folder next to `packs`, open that folder in a terminal, and run `npm install`, then `npm run build`. The finished site is written to `dist`.
+
 ---
 
-Built with [pdf.js](https://mozilla.github.io/pdf.js/) (Apache 2.0), [foliate-js](https://github.com/johnfactotum/foliate-js) (MIT), [mammoth.js](https://github.com/mwilliamson/mammoth.js) (BSD), [Lucide](https://lucide.dev) icons (ISC) and the Hind Guntur and Kalam fonts (SIL Open Font License). Their licence files are in the `vendor` folder.
+Made with pdf.js, foliate-js, mammoth.js, Tesseract, WordNet, Lucide icons and open fonts. `LICENSES.txt` has the details.
