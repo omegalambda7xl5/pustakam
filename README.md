@@ -12,6 +12,8 @@ A reading app for the books in your Google Drive. It runs in Chrome on your Andr
 - Keeps your page, highlights, notes, shelves and goals the same on your phone and PC through one small hidden file in your own Drive.
 - Has no server. Your phone talks to Google directly, and the app can only *read* your Drive. It can't change or delete anything.
 
+**New in 3.3:** the Cheriyal look, text that is easy to read in every look, sheets that follow your finger, and a clearer reading history.
+
 Setup takes about 15 minutes and you only do it once: put the app on GitHub Pages (free hosting), and create a Google "Client ID" so the app is allowed to read your Drive.
 
 ---
@@ -86,19 +88,22 @@ Do this once, in GitHub, so every device gets it automatically:
 - **Contents** has chapters, bookmarks, notes and small pictures of every page. If a PDF has no chapter list, the app looks for the headings and makes one.
 - **Search** finds words inside the book. A scanned book can be searched once its pages have been read (see Summary).
 - **Listen** reads aloud from the top of the page. Pause, skip a sentence or a chapter, change speed and voice, set a sleep timer. Page numbers and running heads are left out. For Telugu, install the voice once on your phone: Settings, Text-to-speech, Speech Services by Google, Install voice data, Telugu.
-- **Summary** has five tabs: Summary, Chapters, Topics, Ask and Quiz. Every point has a page number you can tap. On scanned books it first reads the words from the pictures, which takes a few seconds a page; you can choose a quick look or the whole book, and keep using the phone while it works.
+- **Summary** has five tabs: Points, Chapters, Topics, Ask and Quiz. Every point has a page number you can tap. On scanned books it first reads the words from the pictures, which takes a few seconds a page; you can choose a quick look or the whole book, and keep using the phone while it works.
 - **Display** changes page colour, brightness, warm light, fonts, spacing, margins, scrolling or swiping, and plain text for small screens. Each book remembers its own settings.
 - Long-press a word, drag, and pick a colour to highlight it. The same bar has Note, Meaning, Translate, Listen, Copy and Find.
 - The menu at the top right has speed reading, auto-scroll, a reading ruler, full screen and rotation lock.
 
 **Notes tab.** All highlights, notes and saved words from every book, a short daily review of what you marked, and a button that saves everything as a Word file.
 
+**Reading history.** Tap the minutes under your library's name (or Settings, **Reading history**). It shows today against your goal, this week, the last 18 weeks and the books you spent most time with. Tap a day to see its minutes.
+
 **Icon and opening.** The icon is the Kakatiya Kala Thoranam from Warangal Fort with the Nandi of the Thousand Pillar Temple sitting in it, painted the way Cheriyal scrolls are: red ground, flat colours, dark brush outlines. The Nandi's horns and ear, broken on the real one, are whole here. Two bathukammas stand beside the pillars, a palapitta flies through, and the ground is a Pochampally saree border. When the app starts, the gate opens into your library. It takes about a second and a half, or under a second if you were in the app within the last half hour. Tap to skip it, or switch it off under **Settings, Opening gate**.
 
 **The border.** An open book stands inside the same gate: the beam with its swans and lotus buds across the top, pillars down the sides, and a Nandi in each lower corner with the page number between them. Tap the right Nandi to go on and the left one to go back. Swipes that start on the border move the page as usual. On a wide screen you see the whole monument, with both pillars and the curved brackets. On dark pages the gold dims and the Nandis turn grey. To read without it, tap **Display** and switch off **Kakatiya border**.
 
-**Looks.** Settings has 16. Four were drawn for this app and change as you read:
+**Looks.** Settings has 17. Five were drawn for this app and change as you read:
 
+- *Cheriyal*: every cover is a line drawing in the style of a Cheriyal scroll, and reading paints it in from the left. The garland at the top gets one marigold for each minute you read today.
 - *Muggu*: every book has its own muggu, and the line is drawn as far as you have read. It is filled with colour when you finish. The one at the top is today's, and it is done when you reach your daily goal.
 - *Full tank*: books stand in water as deep as you have read them. The gauge at the top is today's reading.
 - *Station*: a station name board in three scripts, books as enamel plates with the line you have travelled, and the list as a departures board.
@@ -115,6 +120,20 @@ Your browser is told which addresses this app may contact, and it refuses all ot
 Books, recognised text, summaries and notes stay in the browser on your device. Only your reading places, bookmarks, notes, shelves and goals go to a hidden file in your own Drive, and you can switch that off. Camera, microphone, location, USB and motion sensors are switched off inside the app. You can add a PIN or your fingerprint.
 
 A PIN keeps people out of the app on your phone. It does not encrypt the files on the phone's storage.
+
+## Before you share it
+
+The site is public, so anyone with the address can open the app. Without being on your list of test users they can't sign in to Google with it, and your books, notes and library list are never on the site.
+
+- Keep books, scans, book covers and shared Drive links out of the repository, screenshots included.
+- Leave `LICENSES.txt` where it is, also inside an APK. The free parts this app is built from ask for their notices to travel with it.
+- Don't use Google's logo for the app, or write that Google made or approved it.
+- The Client ID in `config.js` is meant to be public. The client *secret* is not: never put it in a file here.
+- While the Google project says *Testing*, only the people under **Audience, Test users** can sign in, 100 at most. Opening it to everybody needs a review by Google, because the app reads Drive files.
+- If you make an APK, keep its signing key file on your own computer. Whoever has that key can publish updates as you.
+- Before giving an APK to others, look at Android's rules for registered developers: [developer.android.com/developer-verification](https://developer.android.com/developer-verification).
+
+The app's own code has no open licence. If you want others to reuse it, add a licence file of your choice.
 
 ## Updating the app
 
@@ -141,7 +160,7 @@ Once the site is live, go to **pwabuilder.com**, enter your app's address and ch
 
 ## Changing the code
 
-`source.zip` in this folder has the readable source. Unzip it into a new folder next to `packs`, open that folder in a terminal, and run `npm install`, then `npm run build`. The finished site is written to `dist`. The icon and the opening are painted by the scripts in `build/icon` (`python3 export.py ../../src/icons`; it needs Pillow and `rsvg-convert`).
+`source.zip` in this folder has the readable source. Unzip it into a new folder next to `packs`, open that folder in a terminal, and run `npm install`, then `npm run build`. The finished site is written to `dist`. The icon and the opening are painted by the scripts in `build/icon` (`python3 export.py ../../src/icons`; it needs Pillow and `rsvg-convert`). `build/make_looks.py` writes the classic looks, `build/cheri.py` draws the Cheriyal covers, and `build/licenses.py` writes `LICENSES.txt`.
 
 ---
 
