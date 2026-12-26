@@ -10,9 +10,9 @@ A reading app for the books in your Google Drive. It runs in Chrome on your Andr
 - Finds your books by title in Telugu or in English letters (`mahaprasthanam` finds మహాప్రస్థానం), even offline.
 - Opens big PDFs while they are still downloading, and saves them for next time.
 - Keeps your page, highlights, notes, shelves and goals the same on your phone and PC through one small hidden file in your own Drive.
-- Has no server. Your phone talks to Google directly, and the app can only *read* your Drive. It can't change or delete anything.
+- Has no server. Your phone talks to Google directly, and the app can only *read* your Drive. The one exception is deleting copies of books: for that it asks Google for permission each time, moves them to Drive's bin and gives the permission up again.
 
-**New in 3.3:** the Cheriyal look, text that is easy to read in every look, sheets that follow your finger, and a clearer reading history.
+**New in 4.0:** an Android app of its own, books saved by themselves on Wi-Fi, packing for a trip, finding books and copies in your Drive, a limit for mobile data, and choosing several books at once.
 
 Setup takes about 15 minutes and you only do it once: put the app on GitHub Pages (free hosting), and create a Google "Client ID" so the app is allowed to read your Drive.
 
@@ -154,9 +154,17 @@ The app's own code has no open licence. If you want others to reuse it, add a li
 | No Telugu voice | Install Telugu under Speech Services by Google on the phone, then reopen the app. |
 | "Reading scanned pages" is slow | It is your phone doing the work. Leave the screen on, or let it finish a few pages at a time; it keeps what it has read. |
 
-## Want a real .apk file?
+## The Android app (Pustakam.apk)
 
-Once the site is live, go to **pwabuilder.com**, enter your app's address and choose **Android**. It wraps the same app into an installable Android package. You don't need this for normal use: the installed web app already works like an app.
+From 4.0 there is also a real Android app, for Android 8 and later. It is the same Pustakam without a browser: it signs in with the Google account on the phone and stays signed in, reads aloud with the screen off, shows the player on the lock screen, and has three home-screen widgets, volume buttons that turn pages, a reading reminder and fingerprint lock.
+
+1. Open `Pustakam.apk` on the phone and allow the install when Android asks.
+2. Tell Google about the app, once. In Google Cloud, in the same project as your web client, choose **Clients**, **Create client**, **Android**. Package name: `app.pustakam.reader`. The SHA-1 fingerprint is shown in the app when sign-in fails, and under Settings, On this phone.
+3. Wait five minutes, open the app and tap **Connect Google Drive**.
+
+Folders, reading places, notes and shelves come over through your Drive. Books saved in the browser version have to be saved again.
+
+It can only reach `www.googleapis.com`. `droid/` in `source.zip` holds its source, and `droid/build.sh` builds it. The signing key is not in there, and must never be put on GitHub: whoever has it can publish a fake update.
 
 ## Changing the code
 
