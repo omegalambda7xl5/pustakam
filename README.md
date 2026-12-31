@@ -158,7 +158,7 @@ The app's own code has no open licence. If you want others to reuse it, add a li
 
 From 4.0 there is also a real Android app, for Android 8 and later. It is the same Pustakam without a browser: it signs in with the Google account on the phone and stays signed in, reads aloud with the screen off, shows the player on the lock screen, and has three home-screen widgets, volume buttons that turn pages, a reading reminder and fingerprint lock.
 
-1. Open `Pustakam.apk` on the phone and allow the install when Android asks.
+1. [Download Pustakam.apk](https://github.com/omegalambda7xl5/pustakam/raw/main/Pustakam.apk) on the phone, open it and allow the install when Android asks.
 2. Tell Google about the app, once. In Google Cloud, in the same project as your web client, choose **Clients**, **Create client**, **Android**. Package name: `app.pustakam.reader`. The SHA-1 fingerprint is shown in the app when sign-in fails, and under Settings, On this phone.
 3. Wait five minutes, open the app and tap **Connect Google Drive**.
 
