@@ -12,7 +12,7 @@ A reading app for the books in your Google Drive. It runs in Chrome on your Andr
 - Keeps your page, highlights, notes, shelves and goals the same on your phone and PC through one small hidden file in your own Drive.
 - Has no server. Your phone talks to Google directly, and the app can only *read* your Drive. The one exception is deleting copies of books: for that it asks Google for permission each time, moves them to Drive's bin and gives the permission up again.
 
-**New in 4.1:** scans that hold two book pages side by side can be shown one page at a time, faded print gets black words on white paper, scrolling and going back are quicker, an A to Z strip runs beside long shelves, read aloud can repeat a sentence or pause after each one, and every book has a page about your time with it.
+**New in 4.2:** one search box finds books, settings, looks and actions (Ctrl K on a computer), the Resume button has an arrow with more ways to open the book, letters stay in view in the A to Z list, filters show as labels you can remove, and every panel has a close button.
 
 Setup takes about 15 minutes and you only do it once: put the app on GitHub Pages (free hosting), and create a Google "Client ID" so the app is allowed to read your Drive.
 
